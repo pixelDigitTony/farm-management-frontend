@@ -68,17 +68,29 @@ function Row({
         <button
           type="button"
           aria-label={`${hidden ? "Show" : "Hide"} ${label}`}
+          title={hidden ? "Show" : "Hide"}
           onClick={onToggle}
         >
           <Icon icon={hidden ? "solar:eye-closed-linear" : "solar:eye-linear"} />
         </button>
-        <details className="lb-tree-more">
-          <summary aria-label={`More actions for ${label}`}>•••</summary>
+        <button
+          type="button"
+          className="lb-tree-delete"
+          aria-label={`Delete ${label}`}
+          title="Delete"
+          onClick={onDelete}
+        >
+          <Icon icon="solar:trash-bin-trash-linear" />
+        </button>
+        <details className="lb-tree-more" name="landing-tree-actions">
+          <summary aria-label={`More actions for ${label}`} title="More actions">
+            •••
+          </summary>
           <div className="lb-tree-menu">
-            {" "}
             <button
               type="button"
               aria-label={`Move ${label} up`}
+              title="Move up"
               disabled={!canUp}
               onClick={() => onMove(-1)}
             >
@@ -87,16 +99,19 @@ function Row({
             <button
               type="button"
               aria-label={`Move ${label} down`}
+              title="Move down"
               disabled={!canDown}
               onClick={() => onMove(1)}
             >
               ↓
             </button>
-            <button type="button" aria-label={`Duplicate ${label}`} onClick={onDuplicate}>
+            <button
+              type="button"
+              aria-label={`Duplicate ${label}`}
+              title="Duplicate"
+              onClick={onDuplicate}
+            >
               <Icon icon="solar:copy-linear" />
-            </button>
-            <button type="button" aria-label={`Delete ${label}`} onClick={onDelete}>
-              <Icon icon="solar:trash-bin-trash-linear" />
             </button>
           </div>
         </details>

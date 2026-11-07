@@ -12,6 +12,7 @@ import type {
   MediaAsset,
 } from "@/types/landing-page";
 import { CategoryBindingEditor } from "./CategoryBindingEditor";
+import { TypographyInspector } from "./TypographyInspector";
 
 const fieldName = (key: string) =>
   key
@@ -806,8 +807,10 @@ export function BlockInspector({
   catalog,
   onChange,
   mobile = false,
+  disabled = false,
 }: {
   mobile?: boolean;
+  disabled?: boolean;
   block: LandingPageComponent;
   draft: LandingPageVariant;
   catalog: LandingCatalogItem[];
@@ -1088,6 +1091,7 @@ export function BlockInspector({
             value={block.buttonTextColor ?? ""}
             onChange={(v) => onChange({ ...block, buttonTextColor: v })}
           />
+          <TypographyInspector block={block} onChange={onChange} disabled={disabled} />
         </>
       )}
       {tab === "Motion" && (

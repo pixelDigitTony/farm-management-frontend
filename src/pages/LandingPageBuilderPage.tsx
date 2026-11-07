@@ -1565,6 +1565,7 @@ export function LandingPageBuilderPage() {
                       key={block.id}
                       block={block}
                       mobile={mobile}
+                      disabled={busy || !canEdit}
                       draft={draft}
                       catalog={builder.data.catalogItems}
                       onChange={updateBlock}

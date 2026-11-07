@@ -233,6 +233,46 @@ try {
       await page.getByRole("button", { name: "Back to editing", exact: true }).click();
     }
     await page.screenshot({ path: `${output}/${width}-canvas.png` });
+    if (width === 320 || width === 1440) {
+      if (width === 320) {
+        await page.getByRole("button", { name: "Sections", exact: true }).click();
+      }
+      const sectionLabel = page.getByRole("button", { name: "Highlights", exact: true });
+      const section = page.locator(".lb-tree-section").filter({ has: sectionLabel });
+      const childLabel = section.locator(".lb-tree-blocks .lb-tree-label");
+      if (width === 1440) await sectionLabel.hover();
+      await section.getByRole("button", { name: "Hide Highlights", exact: true }).click();
+      const show = section.getByRole("button", { name: "Show Highlights", exact: true });
+      const [labelBox, showBox, childBox] = await Promise.all([
+        sectionLabel.boundingBox(),
+        show.boundingBox(),
+        childLabel.boundingBox(),
+      ]);
+      assert.ok(
+        labelBox &&
+          showBox &&
+          childBox &&
+          labelBox.x + labelBox.width <= showBox.x &&
+          showBox.y + showBox.height <= childBox.y,
+        "The hidden section's Show button should sit to the right of its label and above its child",
+      );
+      await show.click();
+      await section.getByRole("button", { name: "Hide Highlights", exact: true }).waitFor();
+
+      const more = section.getByLabel("More actions for Highlights", { exact: true });
+      await more.click();
+      await section.getByRole("button", { name: "Duplicate Highlights", exact: true }).waitFor();
+      await more.click();
+
+      const childName = await childLabel.innerText();
+      if (width === 1440) await childLabel.hover();
+      await section.getByRole("button", { name: `Delete ${childName}`, exact: true }).click();
+      await childLabel.waitFor({ state: "detached" });
+
+      if (width === 1440) await sectionLabel.hover();
+      await section.getByRole("button", { name: "Delete Highlights", exact: true }).click();
+      await sectionLabel.waitFor({ state: "detached" });
+    }
     await page.goto(`${base}/site/demo-store`);
     await page.getByText("This page is currently unavailable", { exact: true }).waitFor();
     assert.equal(await page.locator(".lp-storefront").count(), 0);

@@ -15,7 +15,12 @@ import {
 
 vi.mock("@/components/landing-page/editor/PreviewFrame", () => ({
   PreviewFrame: ({ payload }: { payload: PreviewPayload }) => (
-    <output aria-label="Previewed variant">{payload.draft.name}</output>
+    <>
+      <output aria-label="Previewed variant">{payload.draft.name}</output>
+      <output aria-label="Previewed typography">
+        {JSON.stringify(payload.draft.sections[0]?.components[0]?.appearance?.typography ?? {})}
+      </output>
+    </>
   ),
 }));
 
@@ -182,6 +187,51 @@ describe("landing builder initial variant selection", () => {
       });
     });
     expect(await screen.findByRole("heading", { name: "Landing Management" })).toBeVisible();
+  });
+
+  it("commits independent typography overrides, resets roles, and supports undo and redo", () => {
+    apiClient.sessionUserStore.set({
+      id: "owner",
+      name: "Owner",
+      email: "owner@example.test",
+      phone: "",
+      role: 0,
+      roleName: "Owner",
+      status: "ACTIVE",
+      isApproved: true,
+      emailVerified: true,
+      isHighestRole: true,
+      businessName: "Farm shop",
+    });
+    const { data } = setup();
+    vi.spyOn(apiClient, "api").mockResolvedValue(data.variants[1]);
+    fireEvent.click(screen.getByRole("button", { name: /^Hero ·/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "Style" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Headings weight" }), {
+      target: { value: "600" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Headings style" }), {
+      target: { value: "italic" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Body text style" }), {
+      target: { value: "normal" },
+    });
+    const preview = screen.getByLabelText("Previewed typography");
+    expect(JSON.parse(preview.textContent!)).toEqual({
+      heading: { fontWeight: 600, fontStyle: "italic" },
+      body: { fontStyle: "normal" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reset headings to default" }));
+    expect(JSON.parse(preview.textContent!)).toEqual({ body: { fontStyle: "normal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(JSON.parse(preview.textContent!).heading).toEqual({
+      fontWeight: 600,
+      fontStyle: "italic",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(JSON.parse(preview.textContent!)).toEqual({ body: { fontStyle: "normal" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset all to default" }));
+    expect(JSON.parse(preview.textContent!)).toEqual({});
   });
 });
 

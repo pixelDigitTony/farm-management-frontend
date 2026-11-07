@@ -6,6 +6,7 @@ import type {
   landingPageComponentSchema,
   landingPageSectionSchema,
   landingPageThemeSchema,
+  landingTypographySchema,
   mediaAssetSchema,
   motionSchema,
 } from "@/lib/landing-page/schema";
@@ -17,6 +18,10 @@ export type LandingPageTheme = v.InferOutput<typeof landingPageThemeSchema>;
 export type LandingPageCommerceSettings = v.InferOutput<typeof landingPageCommerceSettingsSchema>;
 export type LandingPageComponent = v.InferOutput<typeof landingPageComponentSchema>;
 export type LandingPageComponentType = LandingPageComponent["type"];
+export type LandingTypography = v.InferOutput<typeof landingTypographySchema>;
+export type LandingTextRole = keyof LandingTypography;
+export type LandingTextStyle = NonNullable<LandingTypography[LandingTextRole]>;
+export type LandingFontFamily = NonNullable<LandingTextStyle["fontFamily"]>;
 export type LandingPageSection = Omit<
   v.InferOutput<typeof landingPageSectionSchema>,
   "maxHeight"

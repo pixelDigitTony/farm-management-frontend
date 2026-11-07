@@ -4,6 +4,7 @@ import { CatalogDiscountPrice } from "@/components/CatalogDiscountPrice";
 import { StoredImage } from "@/components/StoredImage";
 import { effectivePrice, useCatalogPricingClock } from "@/lib/catalog-discounts";
 import { getMenuMediaEmbed, getMenuMediaUrls } from "@/lib/google-drive";
+import { landingTextStyles } from "@/lib/landing-page/typography";
 import type {
   LandingCatalogItem,
   LandingMenuItem,
@@ -47,12 +48,14 @@ function ActionLink({
   children,
   secondary = false,
   textColor,
+  textStyle,
   theme,
 }: {
   href: string;
   children: React.ReactNode;
   secondary?: boolean;
   textColor?: string;
+  textStyle?: React.CSSProperties;
   theme: LandingPageTheme;
 }) {
   if (!href || !children) return null;
@@ -61,6 +64,7 @@ function ActionLink({
       href={href}
       className="inline-flex items-center justify-center px-5 py-3 text-sm font-bold transition hover:-translate-y-0.5"
       style={{
+        ...textStyle,
         borderRadius: radius(theme),
         background: secondary ? "transparent" : theme.primaryColor,
         color:
@@ -111,6 +115,7 @@ function CatalogItemsLayout({
   displayMode = "VERTICAL",
   previewDevice,
   count,
+  textStyle,
 }: {
   children: React.ReactNode;
   heading: string;
@@ -118,6 +123,7 @@ function CatalogItemsLayout({
   displayMode?: LandingPageDisplayMode;
   previewDevice?: "DESKTOP" | "TABLET" | "MOBILE";
   count: number;
+  textStyle?: React.CSSProperties;
 }) {
   const track = useRef<HTMLElement>(null);
   const horizontal = displayMode === "HORIZONTAL";
@@ -151,7 +157,9 @@ function CatalogItemsLayout({
     <div className="mt-7 min-w-0">
       {horizontal && count > 1 && (
         <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="text-xs opacity-65">Swipe or use the arrows to browse.</p>
+          <p className="text-xs opacity-65" style={textStyle}>
+            Swipe or use the arrows to browse.
+          </p>
           <div className="flex gap-2">
             <button
               type="button"
@@ -255,6 +263,7 @@ function CatalogSection({
   inSection?: boolean;
   onAddToCart?: (item: LandingCatalogItem) => void;
 }) {
+  const textStyles = landingTextStyles(component);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const searchTerm = search.trim().toLocaleLowerCase();
@@ -311,13 +320,19 @@ function CatalogSection({
       className={inSection ? "" : "px-6 py-12 sm:px-10"}
     >
       <div className="mx-auto max-w-6xl">
-        <h2 className="text-3xl font-bold">{component.content.heading}</h2>
+        <h2 style={textStyles.heading} className="text-3xl font-bold">
+          {component.content.heading}
+        </h2>
         {component.content.body && (
-          <p className="mt-3 max-w-2xl opacity-70">{component.content.body}</p>
+          <p style={textStyles.body} className="mt-3 max-w-2xl opacity-70">
+            {component.content.body}
+          </p>
         )}
         <div className="mt-6 flex min-w-0 items-end gap-2">
           <label className="block min-w-0 flex-1">
-            <span className="mb-2 block text-sm font-semibold">{searchLabel}</span>
+            <span className="mb-2 block text-sm font-semibold" style={textStyles.label}>
+              {searchLabel}
+            </span>
             <input
               type="search"
               value={search}
@@ -328,11 +343,16 @@ function CatalogSection({
                   : "Search products or categories…"
               }
               className="w-full min-w-0 rounded-xl border px-4 py-3 text-sm outline-offset-2"
-              style={{ background: theme.surfaceColor, color: theme.textColor }}
+              style={{
+                background: theme.surfaceColor,
+                color: theme.textColor,
+                ...textStyles.label,
+              }}
             />
           </label>
           {search && (
             <button
+              style={textStyles.label}
               type="button"
               onClick={() => setSearch("")}
               className="shrink-0 rounded-xl border px-3 py-3 text-sm font-semibold"
@@ -342,6 +362,7 @@ function CatalogSection({
           )}
           {(search || activeCategory) && (
             <button
+              style={textStyles.label}
               type="button"
               onClick={() => {
                 setSearch("");
@@ -375,8 +396,9 @@ function CatalogSection({
                           color:
                             component.buttonTextColor || contrastingButtonText(theme.primaryColor),
                           borderColor: theme.primaryColor,
+                          ...textStyles.label,
                         }
-                      : { color: "inherit" }
+                      : { color: "inherit", ...textStyles.label }
                   }
                   onClick={() => setSelectedCategory(category.key)}
                 >
@@ -386,6 +408,7 @@ function CatalogSection({
             </nav>
             {!visibleGroups.length && (
               <p
+                style={textStyles.body}
                 role="status"
                 className="mt-6 rounded-xl border border-dashed p-6 text-center text-sm"
               >
@@ -395,13 +418,16 @@ function CatalogSection({
             )}
             {visibleGroups.map(([key, group]) => (
               <section key={key} aria-label={group.name} className="mt-6 min-w-0">
-                <h3 className="text-xl font-bold">{group.name}</h3>
+                <h3 style={textStyles.heading} className="text-xl font-bold">
+                  {group.name}
+                </h3>
                 <CatalogItemsLayout
                   heading={group.name}
                   columns={component.content.columns}
                   displayMode="HORIZONTAL"
                   previewDevice={previewDevice}
                   count={group.items.length}
+                  textStyle={textStyles.body}
                 >
                   {group.items.map((item) => {
                     const availableVariants = item.variants.filter(
@@ -432,19 +458,25 @@ function CatalogSection({
                         <div className="p-5">
                           <p
                             className="text-xs font-bold uppercase tracking-widest"
-                            style={{ color: theme.primaryColor }}
+                            style={{ color: theme.primaryColor, ...textStyles.label }}
                           >
                             {item.category || item.productType.replaceAll("_", " ")}
                           </p>
-                          <h3 className="mt-1 text-lg font-bold">{item.name}</h3>
+                          <h3 style={textStyles.heading} className="mt-1 text-lg font-bold">
+                            {item.name}
+                          </h3>
                           {item.description && (
-                            <p className="mt-2 line-clamp-2 text-sm opacity-65">
+                            <p
+                              style={textStyles.body}
+                              className="mt-2 line-clamp-2 text-sm opacity-65"
+                            >
                               {item.description}
                             </p>
                           )}
                           <div className="mt-3" style={{ color: theme.primaryColor }}>
                             {available ? (
                               <CatalogDiscountPrice
+                                typography={textStyles}
                                 liveCountdown
                                 now={now}
                                 from={item.variants.length > 0}
@@ -458,7 +490,7 @@ function CatalogSection({
                                 }
                               />
                             ) : (
-                              <span>Currently unavailable</span>
+                              <span style={textStyles.body}>Currently unavailable</span>
                             )}
                           </div>
                           {onAddToCart && (
@@ -471,6 +503,7 @@ function CatalogSection({
                                   component.buttonTextColor ||
                                   contrastingButtonText(theme.primaryColor),
                                 borderRadius: radius(theme),
+                                ...textStyles.label,
                               }}
                               disabled={!available}
                               onClick={() => onAddToCart(item)}
@@ -491,7 +524,10 @@ function CatalogSection({
             ))}
           </>
         ) : (
-          <div className="mt-6 rounded-2xl border border-dashed p-8 text-center text-sm opacity-60">
+          <div
+            style={textStyles.body}
+            className="mt-6 rounded-2xl border border-dashed p-8 text-center text-sm opacity-60"
+          >
             {component.type === "MENU"
               ? "No menu items are available yet."
               : "No catalog items are available yet."}
@@ -519,6 +555,7 @@ export function LandingPageComponentView({
   previewDevice?: "DESKTOP" | "TABLET" | "MOBILE";
   inSection?: boolean;
 }) {
+  const textStyles = landingTextStyles(component);
   if (component.type === "HERO")
     return (
       <section
@@ -528,19 +565,25 @@ export function LandingPageComponentView({
           {component.content.eyebrow && (
             <p
               className="text-xs font-bold uppercase tracking-[.25em]"
-              style={{ color: theme.primaryColor }}
+              style={{ color: theme.primaryColor, ...textStyles.label }}
             >
               {component.content.eyebrow}
             </p>
           )}
-          <h1 className="mt-4 text-4xl font-bold leading-tight sm:text-5xl">
+          <h1
+            style={textStyles.heading}
+            className="mt-4 text-4xl font-bold leading-tight sm:text-5xl"
+          >
             {component.content.title}
           </h1>
           {component.content.body && (
-            <p className="mt-5 text-lg leading-relaxed opacity-70">{component.content.body}</p>
+            <p style={textStyles.body} className="mt-5 text-lg leading-relaxed opacity-70">
+              {component.content.body}
+            </p>
           )}
           <div className="mt-7 flex flex-wrap gap-3">
             <ActionLink
+              textStyle={textStyles.label}
               textColor={component.buttonTextColor}
               href={component.content.primaryUrl}
               theme={theme}
@@ -548,6 +591,7 @@ export function LandingPageComponentView({
               {component.content.primaryLabel}
             </ActionLink>
             <ActionLink
+              textStyle={textStyles.label}
               textColor={component.buttonTextColor}
               href={component.content.secondaryUrl}
               theme={theme}
@@ -584,8 +628,12 @@ export function LandingPageComponentView({
         className={`${inSection ? "" : "px-6 py-12 sm:px-10"} ${component.content.alignment === "CENTER" ? "text-center" : ""}`}
       >
         <div className="mx-auto max-w-4xl">
-          <h2 className="text-3xl font-bold">{component.content.heading}</h2>
-          <p className="mt-4 whitespace-pre-line leading-7 opacity-75">{component.content.body}</p>
+          <h2 style={textStyles.heading} className="text-3xl font-bold">
+            {component.content.heading}
+          </h2>
+          <p style={textStyles.body} className="mt-4 whitespace-pre-line leading-7 opacity-75">
+            {component.content.body}
+          </p>
         </div>
       </section>
     );
@@ -615,7 +663,9 @@ export function LandingPageComponentView({
     return (
       <section className={inSection ? "" : "px-6 py-12 sm:px-10"}>
         <div className="mx-auto max-w-6xl">
-          <h2 className="text-3xl font-bold">{component.content.heading}</h2>
+          <h2 style={textStyles.heading} className="text-3xl font-bold">
+            {component.content.heading}
+          </h2>
           {component.content.mediaUrls.length ? (
             <div
               className={`mt-7 grid gap-4 ${previewDevice ? "" : component.content.columns === 4 ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" : component.content.columns === 3 ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" : "grid-cols-1 sm:grid-cols-2"}`}
@@ -634,7 +684,10 @@ export function LandingPageComponentView({
               ))}
             </div>
           ) : (
-            <div className="mt-6 rounded-2xl border border-dashed p-8 text-center text-sm opacity-60">
+            <div
+              style={textStyles.body}
+              className="mt-6 rounded-2xl border border-dashed p-8 text-center text-sm opacity-60"
+            >
               Add public media links to build the gallery.
             </div>
           )}
@@ -654,34 +707,42 @@ export function LandingPageComponentView({
           <div>
             <p
               className="text-xs font-bold uppercase tracking-widest"
-              style={{ color: theme.primaryColor }}
+              style={{ color: theme.primaryColor, ...textStyles.label }}
             >
               Get in touch
             </p>
-            <h2 className="mt-2 text-3xl font-bold">{component.content.heading}</h2>
-            <p className="mt-4 opacity-70">{component.content.body}</p>
+            <h2 style={textStyles.heading} className="mt-2 text-3xl font-bold">
+              {component.content.heading}
+            </h2>
+            <p style={textStyles.body} className="mt-4 opacity-70">
+              {component.content.body}
+            </p>
           </div>
           <div className="space-y-3 text-sm">
             {component.content.address && (
-              <p>
-                <strong>Address:</strong> {component.content.address}
+              <p style={textStyles.body}>
+                <strong style={textStyles.body}>Address:</strong> {component.content.address}
               </p>
             )}
             {component.content.phone && (
-              <p>
-                <strong>Phone:</strong>{" "}
-                <a href={`tel:${component.content.phone}`}>{component.content.phone}</a>
+              <p style={textStyles.body}>
+                <strong style={textStyles.body}>Phone:</strong>{" "}
+                <a style={textStyles.body} href={`tel:${component.content.phone}`}>
+                  {component.content.phone}
+                </a>
               </p>
             )}
             {component.content.email && (
-              <p>
-                <strong>Email:</strong>{" "}
-                <a href={`mailto:${component.content.email}`}>{component.content.email}</a>
+              <p style={textStyles.body}>
+                <strong style={textStyles.body}>Email:</strong>{" "}
+                <a style={textStyles.body} href={`mailto:${component.content.email}`}>
+                  {component.content.email}
+                </a>
               </p>
             )}
             {component.content.hours && (
-              <p className="whitespace-pre-line">
-                <strong>Hours:</strong> {component.content.hours}
+              <p style={textStyles.body} className="whitespace-pre-line">
+                <strong style={textStyles.body}>Hours:</strong> {component.content.hours}
               </p>
             )}
             <div className="flex flex-wrap gap-3 pt-2">
@@ -691,7 +752,7 @@ export function LandingPageComponentView({
                   target="_blank"
                   rel="noreferrer"
                   className="font-bold"
-                  style={{ color: theme.primaryColor }}
+                  style={{ color: theme.primaryColor, ...textStyles.label }}
                 >
                   Facebook
                 </a>
@@ -702,7 +763,7 @@ export function LandingPageComponentView({
                   target="_blank"
                   rel="noreferrer"
                   className="font-bold"
-                  style={{ color: theme.primaryColor }}
+                  style={{ color: theme.primaryColor, ...textStyles.label }}
                 >
                   Instagram
                 </a>
@@ -713,7 +774,7 @@ export function LandingPageComponentView({
                   target="_blank"
                   rel="noreferrer"
                   className="font-bold"
-                  style={{ color: theme.primaryColor }}
+                  style={{ color: theme.primaryColor, ...textStyles.label }}
                 >
                   Open map
                 </a>
@@ -730,10 +791,15 @@ export function LandingPageComponentView({
         className="mx-auto max-w-4xl rounded-3xl px-8 py-12 text-white"
         style={{ background: theme.primaryColor }}
       >
-        <h2 className="text-3xl font-bold">{component.content.heading}</h2>
-        <p className="mx-auto mt-3 max-w-2xl opacity-85">{component.content.body}</p>
+        <h2 style={textStyles.heading} className="text-3xl font-bold">
+          {component.content.heading}
+        </h2>
+        <p style={textStyles.body} className="mx-auto mt-3 max-w-2xl opacity-85">
+          {component.content.body}
+        </p>
         <div className="mt-6">
           <ActionLink
+            textStyle={textStyles.label}
             textColor={component.buttonTextColor}
             href={component.content.buttonUrl}
             theme={{ ...theme, primaryColor: theme.surfaceColor, textColor: "white" }}

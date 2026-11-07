@@ -377,7 +377,7 @@
   background: #eef0ff !important;
   border-color: #c7c9f6;
 }
-.lb-tree-hidden {
+.lb-tree-hidden > :is(.lb-tree-drag, .lb-tree-label) {
   opacity: 0.5;
 }
 .lb-tree-drag {
@@ -408,25 +408,51 @@
   white-space: nowrap;
 }
 .lb-tree-actions {
-  display: none;
-  position: absolute;
-  right: 0;
-  top: 100%;
-  background: white;
-  z-index: 8;
-  box-shadow: 0 4px 14px #0002;
-  border: 1px solid #e1e4e8;
-  border-radius: 6px;
-}
-.lb-tree-row:focus-within .lb-tree-actions,
-.lb-tree-row:hover .lb-tree-actions {
   display: flex;
+  flex-shrink: 0;
+  position: relative;
 }
-.lb-tree-actions button {
+.lb-tree-actions button,
+.lb-tree-more > summary {
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
+}
+.lb-tree-delete {
+  color: #a52b22;
+}
+.lb-tree-more > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.lb-tree-more > summary::-webkit-details-marker {
+  display: none;
+}
+.lb-tree-row:has(.lb-tree-more[open]) {
+  z-index: 1;
+}
+.lb-tree-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  display: flex;
+  padding: 4px;
+  background: white;
+  border: 1px solid #e1e4e8;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px #0002;
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .lb-tree-row:not(:hover, :focus-within, .lb-tree-selected, :has(.lb-tree-more[open]))
+    .lb-tree-actions {
+    visibility: hidden;
+  }
+  .lb-tree-actions button,
+  .lb-tree-more > summary {
+    width: 32px;
+    height: 36px;
+  }
 }
 .lb-tree-blocks {
   padding-left: 12px;
@@ -1021,27 +1047,6 @@
   .lb-preview-banner > span {
     width: 100%;
   }
-  .lb-tree-actions {
-    display: flex;
-    position: static;
-    box-shadow: none;
-    border: 0;
-    background: transparent;
-    gap: 0;
-    flex-wrap: wrap;
-    width: 88px;
-    flex-shrink: 0;
-  }
-  .lb-tree-actions button {
-    width: 44px;
-    height: 44px;
-  }
-  .lb-tree-label {
-    font-size: 10px;
-  }
-  .lb-tree-drag {
-    width: 44px;
-  }
   .lb-dialog-actions button {
     min-height: 44px;
   }
@@ -1100,15 +1105,6 @@
 [aria-disabled="true"] {
   opacity: 0.5;
   cursor: not-allowed;
-}
-.lb-tree-more {
-  display: contents;
-}
-.lb-tree-more > summary {
-  display: none;
-}
-.lb-tree-menu {
-  display: contents;
 }
 .lb-phone-header,
 .lb-phone-save,
@@ -1272,39 +1268,8 @@
   .lb-mobile-panel .lb-page-address {
     overflow-wrap: anywhere;
   }
-  .lb-tree-actions {
-    width: auto;
-    flex-wrap: nowrap;
-    position: relative;
-  }
   .lb-tree-label {
     font-size: 14px;
-  }
-  .lb-tree-more {
-    display: block;
-  }
-  .lb-tree-more > summary {
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-    width: 44px;
-    list-style: none;
-  }
-  .lb-tree-menu {
-    display: none;
-  }
-  .lb-tree-more[open] > .lb-tree-menu {
-    position: absolute;
-    right: 0;
-    top: 44px;
-    z-index: 10;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    padding: 6px;
-    background: white;
-    border: 1px solid #ddd;
-    box-shadow: 0 8px 16px #0002;
-    border-radius: 8px;
   }
   .lb-dialog-actions {
     position: sticky;

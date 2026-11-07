@@ -10,6 +10,7 @@ import {
   landingThemeStyle,
   STOREFRONT_PORTAL_CLASS,
 } from "@/lib/landing-page/theme";
+import { landingTextStyles } from "@/lib/landing-page/typography";
 import type {
   ActionTarget,
   BackgroundSettings,
@@ -106,12 +107,14 @@ export function StorefrontAction({
   href,
   secondary = false,
   theme,
+  textStyle,
 }: {
   label?: string;
   target?: ActionTarget;
   href?: string;
   secondary?: boolean;
   theme: LandingPageTheme;
+  textStyle?: React.CSSProperties;
 }) {
   const url = target ? actionHref(target) : href;
   if (!url || !label) return null;
@@ -120,6 +123,7 @@ export function StorefrontAction({
       className={`lp-action${secondary ? " lp-action-secondary" : ""}`}
       href={url}
       style={{
+        ...textStyle,
         background: secondary ? "transparent" : theme.primaryColor,
         color: secondary
           ? "inherit"
@@ -179,12 +183,21 @@ export function AssetImage({
 function mediaFromUrl(url: string, alt: string): MediaAsset {
   return { url, alt, focalPoint: { x: 0.5, y: 0.5 }, aspectRatio: "AUTO" };
 }
-function Rail({ children, label }: { children: React.ReactNode; label: string }) {
+function Rail({
+  children,
+  label,
+  textStyle,
+}: {
+  children: React.ReactNode;
+  label: string;
+  textStyle?: React.CSSProperties;
+}) {
   const root = useRef<HTMLElement>(null);
   return (
     <div className="lp-rail-shell">
       <div className="lp-rail-actions">
         <button
+          style={textStyle}
           type="button"
           aria-label={`Previous ${label}`}
           onClick={() =>
@@ -199,6 +212,7 @@ function Rail({ children, label }: { children: React.ReactNode; label: string })
           ←
         </button>
         <button
+          style={textStyle}
           type="button"
           aria-label={`Next ${label}`}
           onClick={() =>
@@ -256,10 +270,12 @@ function Header({
     setOpen(next);
   }
   const c = block.content;
+  const textStyles = landingTextStyles(block);
   return (
     <header className="lp-header">
       {c.navigation.length > 0 && (
         <button
+          style={textStyles.label}
           type="button"
           className="lp-icon-button lp-menu"
           aria-label="Open navigation"
@@ -276,12 +292,20 @@ function Header({
         href={`#${context.sections.find((s) => s.enabled)?.id ?? block.id}`}
         aria-label={`${c.brand} home`}
       >
-        {c.logo ? <AssetImage media={c.logo} eager /> : <span>{c.brand}</span>}
-        {c.tagline && <small>{c.tagline}</small>}
+        {c.logo ? (
+          <AssetImage media={c.logo} eager />
+        ) : (
+          <span style={textStyles.heading}>{c.brand}</span>
+        )}
+        {c.tagline && <small style={textStyles.body}>{c.tagline}</small>}
       </a>
       <nav className="lp-desktop-nav" aria-label="Main navigation">
         {c.navigation.map((a) => (
-          <a key={`${actionHref(a.target)}:${a.label}`} href={actionHref(a.target)}>
+          <a
+            style={textStyles.label}
+            key={`${actionHref(a.target)}:${a.label}`}
+            href={actionHref(a.target)}
+          >
             {a.label}
           </a>
         ))}
@@ -301,6 +325,7 @@ function Header({
               ),
           ) && (
             <button
+              style={textStyles.label}
               type="button"
               className="lp-icon-button"
               aria-label="Search collection"
@@ -317,13 +342,14 @@ function Header({
           )}
         {c.showCart && context.goal === "SHOP" && context.onOpenCart && (
           <button
+            style={textStyles.label}
             type="button"
             className="lp-icon-button"
             onClick={context.onOpenCart}
             aria-label={`Open cart, ${context.cartCount ?? 0} items`}
           >
             <Icon icon="solar:bag-4-linear" />
-            <span>{context.cartCount ?? 0}</span>
+            <span style={textStyles.label}>{context.cartCount ?? 0}</span>
           </button>
         )}
       </div>
@@ -338,11 +364,12 @@ function Header({
             destination.current = null;
           }}
         >
-          <DialogTitle>{c.brand}</DialogTitle>
-          <DialogDescription>Explore this collection</DialogDescription>
+          <DialogTitle style={textStyles.heading}>{c.brand}</DialogTitle>
+          <DialogDescription style={textStyles.body}>Explore this collection</DialogDescription>
           <nav className="lp-drawer-nav" aria-label="Mobile navigation">
             {c.navigation.map((a) => (
               <a
+                style={textStyles.label}
                 key={`${actionHref(a.target)}:${a.label}`}
                 href={actionHref(a.target)}
                 onClick={(event) => {
@@ -359,7 +386,9 @@ function Header({
           </nav>
         </DialogContent>
       </Dialog>
-      {c.action && <StorefrontAction {...c.action} theme={context.theme} />}
+      {c.action && (
+        <StorefrontAction {...c.action} theme={context.theme} textStyle={textStyles.label} />
+      )}
     </header>
   );
 }
@@ -371,6 +400,7 @@ function Hero({
   context: StorefrontContext;
 }) {
   const c = block.content;
+  const textStyles = landingTextStyles(block);
   const layout = block.appearance?.layout ?? "LEGACY";
   const Heading = context.primaryHero ? "h1" : "h2";
   const { off } = useLandingMotion();
@@ -403,11 +433,17 @@ function Hero({
   const media = c.media ?? (c.mediaUrl ? mediaFromUrl(c.mediaUrl, c.title) : undefined);
   const actions = (
     <div className="lp-actions">
-      <StorefrontAction label={c.primaryLabel} href={c.primaryUrl} theme={context.theme} />
+      <StorefrontAction
+        label={c.primaryLabel}
+        href={c.primaryUrl}
+        theme={context.theme}
+        textStyle={textStyles.label}
+      />
       <StorefrontAction
         label={c.secondaryLabel}
         href={c.secondaryUrl}
         theme={context.theme}
+        textStyle={textStyles.label}
         secondary
       />
     </div>
@@ -444,9 +480,11 @@ function Hero({
             onVisualStateChange={onVisualStateChange}
           />
           <div className="lp-hero-copy">
-            <p className="lp-eyebrow">{c.eyebrow}</p>
-            <Heading>{c.title}</Heading>
-            {c.body && <p>{c.body}</p>}
+            <p style={textStyles.label} className="lp-eyebrow">
+              {c.eyebrow}
+            </p>
+            <Heading style={textStyles.heading}>{c.title}</Heading>
+            {c.body && <p style={textStyles.body}>{c.body}</p>}
             {actions}
           </div>
         </div>
@@ -463,12 +501,16 @@ function Hero({
         onVisualStateChange={onVisualStateChange}
       />
       <div className="lp-hero-copy">
-        <p className="lp-eyebrow">{c.eyebrow}</p>
-        <Heading>{c.title}</Heading>
-        {c.body && <p>{c.body}</p>}
+        <p style={textStyles.label} className="lp-eyebrow">
+          {c.eyebrow}
+        </p>
+        <Heading style={textStyles.heading}>{c.title}</Heading>
+        {c.body && <p style={textStyles.body}>{c.body}</p>}
         {actions}
         {layout === "LANDSCAPE_BANNER" && c.missionText && (
-          <p className="lp-mission">{c.missionText}</p>
+          <p style={textStyles.body} className="lp-mission">
+            {c.missionText}
+          </p>
         )}
       </div>
       {(media || layers.length > 0) && (
@@ -510,6 +552,7 @@ function MediaStory({
   block: Extract<Block, { type: "MEDIA_STORY" }>;
   context: StorefrontContext;
 }) {
+  const textStyles = landingTextStyles(block);
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const { off, small } = useLandingMotion();
@@ -539,22 +582,27 @@ function MediaStory({
     >
       <div className="lp-story-inner">
         <div className="lp-story-copy">
-          <p className="lp-eyebrow">
+          <p style={textStyles.label} className="lp-eyebrow">
             {layout === "LOOKBOOK"
               ? "Explore the details"
               : layout === "PORTAL"
                 ? "A new perspective"
                 : ""}
           </p>
-          <h2>{block.content.heading}</h2>
-          <p>{block.content.body}</p>
+          <h2 style={textStyles.heading}>{block.content.heading}</h2>
+          <p style={textStyles.body}>{block.content.body}</p>
           {block.content.action && (
-            <StorefrontAction {...block.content.action} theme={context.theme} />
+            <StorefrontAction
+              {...block.content.action}
+              theme={context.theme}
+              textStyle={textStyles.label}
+            />
           )}
           {!stacked && (
             <fieldset className="lp-frame-choices" aria-label="Story images">
               {frames.map((f, i) => (
                 <button
+                  style={textStyles.label}
                   type="button"
                   key={f.id}
                   aria-pressed={active === i}
@@ -570,7 +618,7 @@ function MediaStory({
             </fieldset>
           )}
           {sticky && contact && (
-            <a className="lp-skip" href={`#${contact.id}`}>
+            <a style={textStyles.label} className="lp-skip" href={`#${contact.id}`}>
               Skip to contact ↓
             </a>
           )}
@@ -582,7 +630,7 @@ function MediaStory({
                 <div className="lp-story-images">
                   <AssetImage media={frame.media} />
                 </div>
-                {frame.caption && <figcaption>{frame.caption}</figcaption>}
+                {frame.caption && <figcaption style={textStyles.body}>{frame.caption}</figcaption>}
               </figure>
             ))}
           </div>
@@ -607,6 +655,7 @@ function Catalog({
   block: Extract<Block, { type: "CATALOG" | "MENU" }>;
   context: StorefrontContext;
 }) {
+  const textStyles = landingTextStyles(block);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [limit, setLimit] = useState(24);
@@ -707,11 +756,14 @@ function Catalog({
           {item.mediaUrls[0] && <AssetImage media={mediaFromUrl(item.mediaUrls[0], item.name)} />}
         </div>
         <div className="lp-product-info">
-          <p className="lp-eyebrow">{item.category}</p>
-          <h3>{item.name}</h3>
-          {item.description && !boutique && <p>{item.description}</p>}
+          <p style={textStyles.label} className="lp-eyebrow">
+            {item.category}
+          </p>
+          <h3 style={textStyles.heading}>{item.name}</h3>
+          {item.description && !boutique && <p style={textStyles.body}>{item.description}</p>}
           {available && (
             <CatalogDiscountPrice
+              typography={textStyles}
               now={now}
               liveCountdown
               from={item.variants.length > 0}
@@ -725,11 +777,12 @@ function Catalog({
               }
             />
           )}
-          {!available && <p>Currently unavailable</p>}
+          {!available && <p style={textStyles.body}>Currently unavailable</p>}
         </div>
         <div className="lp-product-actions">
           {showPurchaseAction ? (
             <button
+              style={textStyles.label}
               type="button"
               className="lp-action"
               disabled={!available || context.cartPending}
@@ -739,6 +792,7 @@ function Catalog({
             </button>
           ) : appearance?.showQuickView !== false ? (
             <button
+              style={textStyles.label}
               type="button"
               className="lp-action lp-action-secondary"
               onClick={(event) => open(item, event.currentTarget)}
@@ -756,12 +810,13 @@ function Catalog({
     >
       <div>
         <div className="lp-section-title">
-          <h2>{block.content.heading}</h2>
-          <p>{block.content.body}</p>
+          <h2 style={textStyles.heading}>{block.content.heading}</h2>
+          <p style={textStyles.body}>{block.content.body}</p>
         </div>
-        <label className="lp-search">
+        <label style={textStyles.label} className="lp-search">
           Search collection
           <input
+            style={textStyles.label}
             ref={searchInput}
             data-lp-search
             type="search"
@@ -772,6 +827,7 @@ function Catalog({
         </label>
         {(query || activeCategory) && (
           <button
+            style={textStyles.label}
             type="button"
             className="lp-clear-filters"
             onClick={() => {
@@ -787,6 +843,7 @@ function Catalog({
           <nav className="lp-categories" aria-label="Collection categories">
             {["", ...categories].map((c) => (
               <button
+                style={textStyles.label}
                 type="button"
                 key={c}
                 aria-pressed={activeCategory === c}
@@ -799,14 +856,16 @@ function Catalog({
         )}
         {shown.length ? (
           rail ? (
-            <Rail label="products">{cards}</Rail>
+            <Rail label="products" textStyle={textStyles.label}>
+              {cards}
+            </Rail>
           ) : (
             <div className={`lp-products lp-columns-${boutique ? 2 : block.content.columns}`}>
               {cards}
             </div>
           )
         ) : (
-          <p className="lp-empty" role="status">
+          <p style={textStyles.body} className="lp-empty" role="status">
             {bound.length
               ? "No matching items. Try another search or choose All."
               : "No products available right now."}
@@ -814,6 +873,7 @@ function Catalog({
         )}
         {shown.length > limit && (
           <button
+            style={textStyles.label}
             type="button"
             className="lp-action"
             onClick={() => setLimit((value) => value + 24)}
@@ -821,7 +881,7 @@ function Catalog({
             Load more products ({shown.length - limit} remaining)
           </button>
         )}
-        <p className="lp-announcement" role="status">
+        <p style={textStyles.body} className="lp-announcement" role="status">
           {notice}
         </p>
       </div>
@@ -845,8 +905,10 @@ function Catalog({
             closeAction.current = "restore";
           }}
         >
-          <DialogTitle>{current?.name ?? "Item unavailable"}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle style={textStyles.heading}>
+            {current?.name ?? "Item unavailable"}
+          </DialogTitle>
+          <DialogDescription style={textStyles.body}>
             {current?.description || "Product details and available options."}
           </DialogDescription>
           {current ? (
@@ -858,6 +920,7 @@ function Catalog({
                 {current.isAvailable &&
                 (!current.variants.length || current.variants.some((v) => v.isAvailable)) ? (
                   <CatalogDiscountPrice
+                    typography={textStyles}
                     now={now}
                     liveCountdown
                     from={current.variants.length > 0 && !variant?.isAvailable}
@@ -875,13 +938,14 @@ function Catalog({
                     }}
                   />
                 ) : (
-                  <p>Currently unavailable</p>
+                  <p style={textStyles.body}>Currently unavailable</p>
                 )}
                 {current.variants.length > 0 && (
                   <fieldset>
-                    <legend>Select an option</legend>
+                    <legend style={textStyles.label}>Select an option</legend>
                     {current.variants.map((v) => (
                       <button
+                        style={textStyles.label}
                         key={v.variantId}
                         type="button"
                         disabled={!current.isAvailable || !v.isAvailable}
@@ -896,9 +960,10 @@ function Catalog({
                 )}
                 {enabled ? (
                   <>
-                    <label className="lp-quantity">
+                    <label style={textStyles.label} className="lp-quantity">
                       Quantity
                       <input
+                        style={textStyles.label}
                         type="number"
                         min={1}
                         max={99}
@@ -907,9 +972,12 @@ function Catalog({
                       />
                     </label>
                     {context.cartPending && (
-                      <p role="status">Your order is being submitted. Please wait.</p>
+                      <p style={textStyles.body} role="status">
+                        Your order is being submitted. Please wait.
+                      </p>
                     )}
                     <button
+                      style={textStyles.label}
                       type="button"
                       className="lp-action"
                       disabled={
@@ -936,6 +1004,7 @@ function Catalog({
                 ) : (
                   contact && (
                     <a
+                      style={textStyles.label}
                       className="lp-action"
                       href={`#${contact.id}`}
                       onClick={(event) => {
@@ -951,9 +1020,11 @@ function Catalog({
               </div>
             </div>
           ) : (
-            <p>This product is no longer available.</p>
+            <p style={textStyles.body}>This product is no longer available.</p>
           )}
-          <p role="status">{notice}</p>
+          <p style={textStyles.body} role="status">
+            {notice}
+          </p>
         </DialogContent>
       </Dialog>
     </div>
@@ -961,6 +1032,7 @@ function Catalog({
 }
 export function StorefrontBlock({ block, context }: { block: Block; context: StorefrontContext }) {
   const { mode } = useLandingMotion();
+  const textStyles = landingTextStyles(block);
   if (block.type === "HEADER") return <Header block={block} context={context} />;
   if (block.type === "HERO") return <Hero block={block} context={context} />;
   if (block.type === "CATALOG" || block.type === "MENU")
@@ -970,13 +1042,21 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     const c = block.content;
     return (
       <div className="lp-contact">
-        <h2>{c.heading}</h2>
-        {c.body && <p>{c.body}</p>}
+        <h2 style={textStyles.heading}>{c.heading}</h2>
+        {c.body && <p style={textStyles.body}>{c.body}</p>}
         <div className="lp-contact-details">
-          {c.address && <p>{c.address}</p>}
-          {c.hours && <p>{c.hours}</p>}
-          {c.phone && <a href={`tel:${c.phone.replace(/[^+\d() .-]/g, "")}`}>{c.phone}</a>}
-          {c.email && <a href={`mailto:${encodeURIComponent(c.email)}`}>{c.email}</a>}
+          {c.address && <p style={textStyles.body}>{c.address}</p>}
+          {c.hours && <p style={textStyles.body}>{c.hours}</p>}
+          {c.phone && (
+            <a style={textStyles.body} href={`tel:${c.phone.replace(/[^+\d() .-]/g, "")}`}>
+              {c.phone}
+            </a>
+          )}
+          {c.email && (
+            <a style={textStyles.body} href={`mailto:${encodeURIComponent(c.email)}`}>
+              {c.email}
+            </a>
+          )}
         </div>
         <div className="lp-actions">
           {[
@@ -985,7 +1065,13 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
             [c.mapUrl, "Get directions"],
           ].map(([href, label]) =>
             href ? (
-              <StorefrontAction key={label} href={href} label={label} theme={context.theme} />
+              <StorefrontAction
+                key={label}
+                href={href}
+                label={label}
+                theme={context.theme}
+                textStyle={textStyles.label}
+              />
             ) : null,
           )}
         </div>
@@ -998,22 +1084,23 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         className={`lp-text ${block.appearance?.layout === "SPLIT" ? "lp-text-split" : ""}`}
         style={{ textAlign: block.content.alignment === "CENTER" ? "center" : undefined }}
       >
-        <h2>{block.content.heading}</h2>
-        <p style={{ whiteSpace: "pre-line" }}>{block.content.body}</p>
+        <h2 style={textStyles.heading}>{block.content.heading}</h2>
+        <p style={{ whiteSpace: "pre-line", ...textStyles.body }}>{block.content.body}</p>
       </div>
     );
   if (block.type === "CTA")
     return (
       <div className={`lp-cta ${block.appearance?.layout === "SPLIT" ? "lp-cta-split" : ""}`}>
         <div>
-          <h2>{block.content.heading}</h2>
-          <p>{block.content.body}</p>
+          <h2 style={textStyles.heading}>{block.content.heading}</h2>
+          <p style={textStyles.body}>{block.content.body}</p>
         </div>
         <div className="lp-actions">
           <StorefrontAction
             label={block.content.buttonLabel}
             href={block.content.buttonUrl}
             theme={context.theme}
+            textStyle={textStyles.label}
           />
         </div>
       </div>
@@ -1022,52 +1109,66 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     const cards = block.content.items.map((i) => (
       <article key={i.id}>
         <Icon icon={i.icon} style={{ width: 50, height: 50 }} />
-        <h3>{i.title}</h3>
-        <p>{i.body}</p>
-        {i.action && <StorefrontAction {...i.action} theme={context.theme} />}
+        <h3 style={textStyles.heading}>{i.title}</h3>
+        <p style={textStyles.body}>{i.body}</p>
+        {i.action && (
+          <StorefrontAction {...i.action} theme={context.theme} textStyle={textStyles.label} />
+        )}
       </article>
     ));
     return cards.length ? (
       <div className="lp-features">
-        <h2>{block.content.heading}</h2>
+        <h2 style={textStyles.heading}>{block.content.heading}</h2>
         {block.appearance?.layout === "RAIL" ? (
-          <Rail label="features">{cards}</Rail>
+          <Rail label="features" textStyle={textStyles.label}>
+            {cards}
+          </Rail>
         ) : (
           <div className="lp-features-grid">{cards}</div>
         )}
       </div>
     ) : mode === "EDIT" ? (
-      <p className="lp-empty">Add features in the inspector.</p>
+      <p style={textStyles.body} className="lp-empty">
+        Add features in the inspector.
+      </p>
     ) : null;
   }
   if (block.type === "SHOWCASE")
     return block.content.items.length ? (
       <div className="lp-showcase">
-        <h2>{block.content.heading}</h2>
-        <p>{block.content.body}</p>
+        <h2 style={textStyles.heading}>{block.content.heading}</h2>
+        <p style={textStyles.body}>{block.content.body}</p>
         <div
           className={`lp-showcase-grid ${block.appearance?.layout === "OFFERING_PATHS" ? "lp-offering-paths" : ""}`}
         >
           {block.content.items.map((i, index) => (
             <article key={i.id}>
               {block.appearance?.showNumbers && (
-                <span className="lp-number">{String(index + 1).padStart(2, "0")}</span>
+                <span style={textStyles.label} className="lp-number">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
               )}
               {i.media && <AssetImage media={i.media} />}
-              <h3>{i.title}</h3>
-              <p>{i.body}</p>
+              <h3 style={textStyles.heading}>{i.title}</h3>
+              <p style={textStyles.body}>{i.body}</p>
               <dl>
                 {i.attributes.map((a) => (
                   <div key={`${a.label}:${a.value}`}>
-                    <dt>{a.label}</dt>
-                    <dd>{a.value}</dd>
+                    <dt style={textStyles.label}>{a.label}</dt>
+                    <dd style={textStyles.body}>{a.value}</dd>
                   </div>
                 ))}
               </dl>
               <div className="lp-actions">
                 {i.actions.map((a, j) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: These stateless actions have no entry ID and may intentionally share a target.
-                  <StorefrontAction key={j} {...a} secondary={j > 0} theme={context.theme} />
+                  <StorefrontAction
+                    // biome-ignore lint/suspicious/noArrayIndexKey: These stateless actions have no entry ID and may share a target.
+                    key={j}
+                    {...a}
+                    secondary={j > 0}
+                    theme={context.theme}
+                    textStyle={textStyles.label}
+                  />
                 ))}
               </div>
             </article>
@@ -1075,7 +1176,9 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         </div>
       </div>
     ) : mode === "EDIT" ? (
-      <p className="lp-empty">Add your offerings in the inspector.</p>
+      <p style={textStyles.body} className="lp-empty">
+        Add your offerings in the inspector.
+      </p>
     ) : null;
   if (block.type === "TESTIMONIALS") {
     const entries = block.content.entries.filter(
@@ -1089,11 +1192,11 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     const cards = entries.map((e) => (
       <figure key={e.id} className="lp-testimonial">
         {e.thumbnail && <AssetImage media={e.thumbnail} />}
-        <blockquote>{e.quote}</blockquote>
-        <figcaption>
+        <blockquote style={textStyles.body}>{e.quote}</blockquote>
+        <figcaption style={textStyles.body}>
           {e.author}
           {e.rating && (
-            <span role="img" aria-label={`${e.rating} out of 5 stars`}>
+            <span style={textStyles.label} role="img" aria-label={`${e.rating} out of 5 stars`}>
               {"★".repeat(Math.floor(e.rating))}
             </span>
           )}
@@ -1102,15 +1205,17 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     ));
     return entries.length ? (
       <div>
-        <h2>{block.content.heading}</h2>
+        <h2 style={textStyles.heading}>{block.content.heading}</h2>
         {block.content.displayMode === "RAIL" ? (
-          <Rail label="testimonials">{cards}</Rail>
+          <Rail label="testimonials" textStyle={textStyles.label}>
+            {cards}
+          </Rail>
         ) : (
           <div className="lp-showcase-grid">{cards}</div>
         )}
       </div>
     ) : mode === "EDIT" ? (
-      <p className="lp-empty">
+      <p style={textStyles.body} className="lp-empty">
         Add genuine customer testimonials. Empty testimonials are hidden on your public page.
       </p>
     ) : null;
@@ -1118,16 +1223,18 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
   if (block.type === "FAQ")
     return block.content.items.length ? (
       <div className="lp-faq">
-        <h2>{block.content.heading}</h2>
+        <h2 style={textStyles.heading}>{block.content.heading}</h2>
         {block.content.items.map((i) => (
           <details key={i.id}>
-            <summary>{i.question}</summary>
-            <p>{i.answer}</p>
+            <summary style={textStyles.heading}>{i.question}</summary>
+            <p style={textStyles.body}>{i.answer}</p>
           </details>
         ))}
       </div>
     ) : mode === "EDIT" ? (
-      <p className="lp-empty">Add questions and answers in the inspector.</p>
+      <p style={textStyles.body} className="lp-empty">
+        Add questions and answers in the inspector.
+      </p>
     ) : null;
   if (block.type === "GALLERY") {
     const media = block.content.media?.length
@@ -1139,9 +1246,11 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     ));
     return media.length ? (
       <div className="lp-gallery">
-        <h2>{block.content.heading}</h2>
+        <h2 style={textStyles.heading}>{block.content.heading}</h2>
         {block.appearance?.layout === "RAIL" ? (
-          <Rail label="gallery images">{pictures}</Rail>
+          <Rail label="gallery images" textStyle={textStyles.label}>
+            {pictures}
+          </Rail>
         ) : (
           <div
             className={`lp-gallery-grid lp-columns-${block.content.columns} ${block.appearance?.layout === "COLLAGE" ? "lp-gallery-collage" : ""}`}
@@ -1151,22 +1260,32 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         )}
       </div>
     ) : mode === "EDIT" ? (
-      <p className="lp-empty">Add gallery images in the inspector.</p>
+      <p style={textStyles.body} className="lp-empty">
+        Add gallery images in the inspector.
+      </p>
     ) : null;
   }
   if (block.type === "FOOTER")
     return (
       <footer className="lp-footer">
-        <p className="lp-footer-statement">{block.content.statement}</p>
-        <p className="lp-footer-brand">{block.content.brand}</p>
+        <p style={textStyles.body} className="lp-footer-statement">
+          {block.content.statement}
+        </p>
+        <p style={textStyles.heading} className="lp-footer-brand">
+          {block.content.brand}
+        </p>
         <nav aria-label="Footer navigation">
           {block.content.links.map((a) => (
-            <a key={`${actionHref(a.target)}:${a.label}`} href={actionHref(a.target)}>
+            <a
+              style={textStyles.label}
+              key={`${actionHref(a.target)}:${a.label}`}
+              href={actionHref(a.target)}
+            >
               {a.label}
             </a>
           ))}
         </nav>
-        {block.content.legal && <small>{block.content.legal}</small>}
+        {block.content.legal && <small style={textStyles.body}>{block.content.legal}</small>}
       </footer>
     );
   return <LegacyBlock component={block} theme={context.theme} menuItems={[]} inSection />;
