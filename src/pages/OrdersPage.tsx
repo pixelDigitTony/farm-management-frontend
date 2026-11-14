@@ -2,9 +2,12 @@ import { Icon } from "@iconify/react";
 import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api, sessionUserStore } from "@/api/client";
+import { CheckoutSettingsDialog } from "@/components/orders/CheckoutSettingsDialog";
 import { OrderEmailInbox } from "@/components/orders/OrderEmailInbox";
+import { PaymentEvidence } from "@/components/orders/PaymentEvidence";
 import { Header } from "@/components/PageHeader";
 import { QueryError } from "@/components/QueryError";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +18,7 @@ import { Input, Label } from "@/components/ui/input";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { formatPeso } from "@/lib/utils";
 import type { CustomerOrder, CustomerOrderStatus } from "@/types/domain";
+import { paymentLabels } from "@/types/order-checkout";
 
 const statuses: Array<"ALL" | CustomerOrderStatus> = [
   "PENDING",
@@ -52,6 +56,18 @@ function statusTone(status: CustomerOrderStatus): "neutral" | "green" | "amber" 
 }
 
 export function OrdersPage() {
+  const [params, setParams] = useSearchParams();
+  const showSettings = params.get("checkoutSettings") === "1";
+  const toggleSettings = (open: boolean) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (open) next.set("checkoutSettings", "1");
+        else next.delete("checkoutSettings");
+        return next;
+      },
+      { replace: true },
+    );
   const client = useQueryClient();
   const scope = sessionUserStore.get()?.id ?? "anonymous";
   const inboxFetching = useIsFetching({
@@ -75,7 +91,7 @@ export function OrdersPage() {
     ...(search.trim() ? { search: search.trim() } : {}),
   });
   const orders = useQuery({
-    queryKey: ["customer-orders", query.toString()],
+    queryKey: ["customer-orders", scope, query.toString()],
     queryFn: () => api<{ items: CustomerOrder[]; pendingCount: number }>(`/orders?${query}`),
     refetchInterval: 30_000,
   });
@@ -120,10 +136,14 @@ export function OrdersPage() {
         title="Customer Orders"
         description="Review orders submitted from your public landing page, starting with pending requests."
       >
+        <Button variant="outline" onClick={() => toggleSettings(true)}>
+          Checkout settings
+        </Button>
         <Button variant="outline" onClick={refreshView} disabled={refreshing}>
           <Icon icon="solar:refresh-linear" className={refreshing ? "animate-spin" : ""} /> Refresh
         </Button>
       </Header>
+      {showSettings && <CheckoutSettingsDialog onClose={() => toggleSettings(false)} />}
       <div role="tablist" aria-label="Customer order views" className="flex gap-2">
         <Button
           role="tab"
@@ -346,10 +366,11 @@ function OrderDetails({ order }: { order: CustomerOrder }) {
         <div>
           <p className="text-xs font-bold uppercase text-stone-500">Fulfillment</p>
           <p className="mt-1 font-semibold">{order.fulfillmentMethod.replaceAll("_", " ")}</p>
-          <p className="text-sm">{order.paymentMethod.replaceAll("_", " ")}</p>
+          <p className="text-sm">{paymentLabels[order.paymentMethod]}</p>
           {order.deliveryAddress && <p className="mt-1 text-sm">{order.deliveryAddress}</p>}
         </div>
       </div>
+      {order.paymentSubmission && <PaymentEvidence key={order._id} order={order} />}
       <div className="space-y-3">
         {order.items.map((item) => (
           <div

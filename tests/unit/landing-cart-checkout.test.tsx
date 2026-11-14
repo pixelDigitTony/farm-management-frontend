@@ -192,14 +192,14 @@ describe("public cart and checkout", () => {
     fireEvent.click(screen.getByText("Open cart"));
     fireEvent.click(screen.getByRole("button", { name: "Continue to checkout" }));
     await screen.findByRole("heading", { name: "Checkout" });
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
     fireEvent.click(screen.getByRole("button", { name: "Delivery" }));
     fireEvent.change(screen.getByLabelText("Delivery address"), { target: { value: "Farm road" } });
     vi.mocked(api).mockRejectedValueOnce(new ApiError("Unavailable", 503));
     await act(async () => {
       await client.refetchQueries({ queryKey: ["public-landing-page", "test"] });
     });
-    expect(screen.getByLabelText("Name")).toHaveValue("Ada");
+    expect(screen.getByLabelText("First name")).toHaveValue("Ada");
     expect(await screen.findByRole("button", { name: "Retry" })).toBeInTheDocument();
     const updated = data();
     updated.variant.commerce.fulfillmentMethods = ["PICKUP"];
@@ -211,7 +211,7 @@ describe("public cart and checkout", () => {
       ),
     );
     expect(screen.getByText(/previous delivery method is no longer available/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Name")).toHaveValue("Ada");
+    expect(screen.getByLabelText("First name")).toHaveValue("Ada");
     const restored = data();
     act(() => client.setQueryData(["public-landing-page", "test"], restored));
     await screen.findByRole("button", { name: "Delivery" });
@@ -263,7 +263,8 @@ describe("public cart and checkout", () => {
     fireEvent.click(screen.getByText("Open cart"));
     fireEvent.click(screen.getByRole("button", { name: "Continue to checkout" }));
     await screen.findByRole("heading", { name: "Checkout" });
-    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "Lovelace" } });
     fireEvent.change(screen.getByLabelText("Mobile number"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Place order" }));
     await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
@@ -271,6 +272,7 @@ describe("public cart and checkout", () => {
     expect(payload).toMatchObject({
       fulfillmentMethod: "PICKUP",
       paymentMethod: "PAY_ON_PICKUP",
+      customer: { firstName: "Ada", lastName: "Lovelace" },
       items: [{ sourceId: "one", quantity: 5, expectedUnitPrice: 10 }],
       expectedTotal: 50,
     });

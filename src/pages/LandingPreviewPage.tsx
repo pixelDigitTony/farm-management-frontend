@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as v from "valibot";
+import {
+  CheckoutDetails,
+  checkoutName,
+  emptyCustomer,
+} from "@/components/landing-page/CheckoutDetails";
+import { CheckoutPayment, emptyPayment } from "@/components/landing-page/CheckoutPayment";
 import type { PreviewPayload } from "@/components/landing-page/editor/PreviewFrame";
 import { LandingPageRenderer } from "@/components/landing-page/LandingPageRenderer";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -61,6 +67,11 @@ export function LandingPreviewPage() {
     setOpen(true);
   };
   const [open, setOpen] = useState(false);
+  const [checkoutStep, setCheckoutStep] = useState<"cart" | "details" | "payment" | "finished">(
+    "cart",
+  );
+  const [customer, setCustomer] = useState(emptyCustomer);
+  const [payment, setPayment] = useState(emptyPayment);
   const nonce = new URLSearchParams(location.search).get("nonce");
   useEffect(() => {
     if (!nonce || window.parent === window) return;
@@ -93,6 +104,9 @@ export function LandingPreviewPage() {
     if (!payload?.draft._id) return;
     setCartNow([]);
     setOpen(false);
+    setCheckoutStep("cart");
+    setCustomer(emptyCustomer);
+    setPayment(emptyPayment);
   }, [payload?.draft._id, setCartNow]);
   if (!payload) return <p className="p-8 text-sm text-stone-500">Preparing your preview…</p>;
   function add(
@@ -141,6 +155,11 @@ export function LandingPreviewPage() {
     return result;
   }
   const count = cart.reduce((n, i) => n + i.quantity, 0);
+  const subtotal = cart.reduce((n, item) => n + item.price * item.quantity, 0);
+  const orderingEnabled =
+    payload.draft.commerce.orderingEnabled &&
+    (payload.draft.schemaVersion !== 2 || payload.draft.goal === "SHOP");
+  const proofRequired = Boolean(payload.checkoutPolicy?.requirePaymentProof && orderingEnabled);
   const summary = (
     <div>
       <h3>Preview cart</h3>
@@ -195,10 +214,16 @@ export function LandingPreviewPage() {
         }
         cartCount={count}
         onOpenCart={openCart}
-        onAddToCart={payload.draft.commerce.orderingEnabled ? add : undefined}
+        onAddToCart={orderingEnabled ? add : undefined}
         inlineOrder={summary}
       />
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open && orderingEnabled}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setCheckoutStep("cart");
+        }}
+      >
         <DialogContent
           className={`${STOREFRONT_PORTAL_CLASS} lp-commerce-panel`}
           style={landingThemeStyle(payload.draft.theme)}
@@ -207,32 +232,96 @@ export function LandingPreviewPage() {
             restoreStorefrontFocus(opener.current, preview.current);
           }}
         >
-          <DialogTitle>Preview cart</DialogTitle>
+          <DialogTitle>
+            {checkoutStep === "cart" ? "Preview cart" : "Checkout simulation"}
+          </DialogTitle>
           <DialogDescription>
             This is a temporary preview. Orders cannot be submitted.
           </DialogDescription>
-          <div className="mt-4 space-y-4">
-            {cart.length ? (
-              cart.map((i) => (
-                <div key={i.key}>
-                  <p>
-                    {i.name} × {i.quantity}
-                  </p>
-                  <p>{formatPeso(i.price * i.quantity)}</p>
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => setCartNow(cartRef.current.filter((line) => line.key !== i.key))}
-                  >
-                    Remove {i.name}
-                  </button>
-                </div>
-              ))
-            ) : (
-              <p>Your preview cart is empty.</p>
-            )}
-            <strong>Total: {formatPeso(cart.reduce((n, i) => n + i.price * i.quantity, 0))}</strong>
-          </div>
+          {checkoutStep === "details" && (
+            <CheckoutDetails
+              preview
+              focus
+              subtotal={subtotal}
+              theme={payload.draft.theme}
+              settings={payload.draft.commerce}
+              value={customer}
+              onChange={setCustomer}
+              pending={false}
+              blocked={false}
+              proofRequired={proofRequired}
+              emailRequired={payload.checkoutPolicy?.requireCustomerEmail === true}
+              onBack={() => setCheckoutStep("cart")}
+              onContinue={(fulfillment) => {
+                setCustomer({ ...customer, fulfillment });
+                setCheckoutStep(proofRequired ? "payment" : "finished");
+              }}
+            />
+          )}
+          {checkoutStep === "payment" && proofRequired && (
+            <CheckoutPayment
+              preview
+              methods={(payload.checkoutPolicy?.methods ?? []).map((method) => ({
+                method,
+                accountName: "Sample Store",
+                accountNumber: "0000 0000",
+                bankName: method === "BANK_TRANSFER" ? "Sample Bank" : "",
+                branch: "",
+                instructions: "",
+              }))}
+              total={(
+                subtotal +
+                (customer.fulfillment === "DELIVERY" ? payload.draft.commerce.deliveryFee : 0)
+              ).toFixed(2)}
+              customer={checkoutName(customer)}
+              fulfillment={customer.fulfillment === "DELIVERY" ? "Delivery" : "Pickup"}
+              value={payment}
+              onChange={setPayment}
+              onFile={() => {}}
+              onRetry={() => {}}
+              busy={false}
+              uploading={false}
+              blocked={false}
+              onBack={() => setCheckoutStep("details")}
+              onSubmit={() => setCheckoutStep("finished")}
+            />
+          )}
+          {checkoutStep === "finished" && <p role="status">Checkout simulation complete.</p>}
+          {checkoutStep === "cart" && (
+            <div className="mt-4 space-y-4">
+              {cart.length ? (
+                cart.map((i) => (
+                  <div key={i.key}>
+                    <p>
+                      {i.name} × {i.quantity}
+                    </p>
+                    <p>{formatPeso(i.price * i.quantity)}</p>
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() =>
+                        setCartNow(cartRef.current.filter((line) => line.key !== i.key))
+                      }
+                    >
+                      Remove {i.name}
+                    </button>
+                  </div>
+                ))
+              ) : (
+                <p>Your preview cart is empty.</p>
+              )}
+              <strong>Total: {formatPeso(subtotal)}</strong>
+              {count > 0 && (
+                <button
+                  type="button"
+                  className="lp-action block"
+                  onClick={() => setCheckoutStep("details")}
+                >
+                  Preview checkout
+                </button>
+              )}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </section>

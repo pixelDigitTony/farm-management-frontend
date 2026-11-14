@@ -499,7 +499,8 @@ try {
   await page.getByRole("button", { name: "Add one Everyday collection" }).click();
   assert.match(await page.locator(".lp-order-panel").innerText(), /798\.00/);
   await page.getByRole("button", { name: "Review and place order" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Test customer");
+  await page.getByLabel("First name", { exact: true }).fill("Test");
+  await page.getByLabel("Last name", { exact: true }).fill("Customer");
   await page.getByLabel("Mobile number", { exact: true }).fill("09171234567");
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
   await page.getByLabel("Delivery address").fill("Isolated test address");
@@ -507,7 +508,7 @@ try {
   failOrder = true;
   await page.getByRole("button", { name: "Place order", exact: true }).click();
   await page.getByText("Simulated order failure", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Place order", exact: true }).click();
+  await page.getByRole("button", { name: "Retry order submission", exact: true }).click();
   await page.getByText("Order received: TEST-1", { exact: true }).waitFor();
   assert.equal(orderBodies[0].idempotencyKey, orderBodies[1].idempotencyKey);
   assert.equal(orderBodies[1].items[0].quantity, 2);

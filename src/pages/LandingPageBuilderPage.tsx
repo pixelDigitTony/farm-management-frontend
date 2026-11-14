@@ -48,8 +48,10 @@ import {
   normalizeLandingPageVariant,
 } from "@/types/landing-page";
 import "@/components/landing-page/editor/builder.css";
+import { type BuilderCheckoutPolicy, paymentLabels } from "@/types/order-checkout";
 
 type Payload = Omit<LandingPageBuilderData, "variants"> & {
+  checkoutPolicy?: BuilderCheckoutPolicy;
   variants: LandingPageVariantPayload[];
   capabilities?: { schemaVersions: number[]; templates: boolean };
 };
@@ -1515,6 +1517,7 @@ export function LandingPageBuilderPage() {
                 draft,
                 catalogItems: builder.data.catalogItems,
                 menuItems: builder.data.menuItems,
+                checkoutPolicy: builder.data.checkoutPolicy,
                 mode: preview ? "PREVIEW" : "EDIT",
                 selectedId: blockId,
                 motionOff,
@@ -1910,11 +1913,33 @@ export function LandingPageBuilderPage() {
                             });
                           }}
                         />
-                        {method === "PICKUP"
-                          ? "Pickup · Pay on pickup"
-                          : "Delivery · Cash on delivery"}
+                        {method === "PICKUP" ? "Pickup" : "Delivery"}
                       </label>
                     ))}
+                    <div className="space-y-1 text-sm">
+                      <p>Customer details: First and last name required</p>
+                      <p>
+                        Email{" "}
+                        {builder.data.checkoutPolicy?.requireCustomerEmail
+                          ? "required"
+                          : "optional"}
+                      </p>
+                      {builder.data.checkoutPolicy?.requirePaymentProof ? (
+                        <p>
+                          Payment proof required ·{" "}
+                          {builder.data.checkoutPolicy.methods
+                            .map((method) => paymentLabels[method])
+                            .join(", ")}
+                        </p>
+                      ) : (
+                        <p>Pay on pickup or cash on delivery, depending on fulfillment.</p>
+                      )}
+                      {canAccess(sessionUserStore.get(), "orders", "edit") && (
+                        <Link className="underline" to="/orders?checkoutSettings=1">
+                          Manage checkout settings
+                        </Link>
+                      )}
+                    </div>
                     {(["minimumOrder", "deliveryFee"] as const).map((key) => (
                       <InspectorField
                         key={key}

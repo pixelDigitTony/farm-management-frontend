@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LandingCatalogItem, LandingMenuItem, LandingPageVariant } from "@/types/landing-page";
+import type { BuilderCheckoutPolicy } from "@/types/order-checkout";
 import type { RenderMode } from "../motion/LandingMotion";
 export type PreviewPayload = {
   draft: LandingPageVariant;
   catalogItems: LandingCatalogItem[];
   menuItems: LandingMenuItem[];
+  checkoutPolicy?: BuilderCheckoutPolicy;
   mode: RenderMode;
   selectedId?: string;
   motionOff?: boolean;

@@ -1,3 +1,5 @@
+import type { PaymentMethod } from "./order-checkout";
+
 export type Money = string | number;
 export type Dashboard = {
   accounts: Array<{ _id: string; name: string; accountType: string; currentBalanceCached: Money }>;
@@ -173,10 +175,28 @@ export type CustomerOrder = {
   _id: string;
   orderNumber: string;
   sourceSlugSnapshot: string;
-  customer: { name: string; phone: string; email?: string };
+  customer: {
+    name: string;
+    phone: string;
+    email?: string;
+    firstName?: string;
+    lastName?: string;
+    middleName?: string;
+    suffix?: string;
+  };
   fulfillmentMethod: "PICKUP" | "DELIVERY";
   deliveryAddress?: string;
-  paymentMethod: "PAY_ON_PICKUP" | "CASH_ON_DELIVERY";
+  paymentMethod: PaymentMethod;
+  paymentSubmission?: {
+    state: "SUBMITTED_UNVERIFIED";
+    senderName: string;
+    reference: string;
+    amount: Money;
+    paidAt: string;
+    timeZone: string;
+    sendingBank?: string;
+    note?: string;
+  };
   items: Array<{
     sourceType: "MENU_ITEM" | "PRODUCT";
     sourceId: string;

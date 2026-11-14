@@ -107,8 +107,9 @@ async function qaCheckout(page) {
   await qaAddPlain(page);
   await qaOpenCart(page);
   await page.getByRole("button", { name: "Continue to checkout", exact: true }).click();
-  await page.getByLabel("Name", { exact: true }).waitFor();
-  await page.getByLabel("Name", { exact: true }).fill("QA Customer Retained");
+  await page.getByLabel("First name", { exact: true }).waitFor();
+  await page.getByLabel("First name", { exact: true }).fill("QA Customer Retained");
+  await page.getByLabel("Last name", { exact: true }).fill("Customer");
   await page.getByLabel("Mobile number", { exact: true }).fill("09171234567");
   await page.getByLabel("Email (optional)", { exact: true }).fill("qa@example.test");
   await page.getByLabel("Order notes (optional)", { exact: true }).fill("Retain these notes during refresh");
@@ -311,7 +312,7 @@ try {
         await qaRefresh(page, state, (value) => { value.status = 503; });
         await qaScreenshot(page, "refresh-failure-checkout");
         qaExpect(await page.locator(".lp-storefront h1").count() === 1, "Cached storefront unmounted on refresh failure");
-        qaExpect(await page.getByLabel("Name", { exact: true }).inputValue() === "QA Customer Retained", "Checkout name lost");
+        qaExpect(await page.getByLabel("First name", { exact: true }).inputValue() === "QA Customer Retained", "Checkout name lost");
         qaExpect(await page.getByLabel("Order notes (optional)", { exact: true }).inputValue() === "Retain these notes during refresh", "Checkout notes lost");
         qaExpect(await page.getByRole("button", { name: /Retry/i }).count() > 0, "No refresh Retry action");
       });
@@ -320,7 +321,7 @@ try {
         const retry = page.getByRole("button", { name: /Retry/i }).first();
         if (await retry.count()) await retry.click(); else await qaRefresh(page, state, () => {});
         await page.locator(".lp-storefront h1").waitFor();
-        qaExpect(await page.getByLabel("Name", { exact: true }).inputValue() === "QA Customer Retained", "Checkout state not retained after recovery");
+        qaExpect(await page.getByLabel("First name", { exact: true }).inputValue() === "QA Customer Retained", "Checkout state not retained after recovery");
       });
     });
 
@@ -334,7 +335,7 @@ try {
         const alerts = await page.locator('[role="alert"], [role="status"]').allTextContents();
         qaExpect(method === "PICKUP", "Removed Delivery method remains selected", { method, alerts });
         qaExpect(alerts.some((text) => /fulfillment|delivery|pickup|receive/i.test(text)), "Fulfillment change not explained", alerts);
-        qaExpect(await page.getByLabel("Name", { exact: true }).inputValue() === "QA Customer Retained", "Fulfillment update lost input");
+        qaExpect(await page.getByLabel("First name", { exact: true }).inputValue() === "QA Customer Retained", "Fulfillment update lost input");
       });
       await qaCheck("no-valid-fulfillment", "§4.3 no valid fulfillment blocks submission with reason", async () => {
         await qaRefresh(page, state, (value) => { value.variant.commerce.fulfillmentMethods = []; });
@@ -370,12 +371,12 @@ try {
       await qaCheck("order-failure-retry-success", "§4.3 simulated failure/success preserve idempotency and input", async () => {
         await page.getByRole("button", { name: "Place order", exact: true }).click();
         await page.getByText("Simulated isolated order failure", { exact: true }).waitFor();
-        qaExpect(await page.getByLabel("Name", { exact: true }).inputValue() === "QA Customer Retained", "Order failure discarded form");
         state.orderStatus = 200;
-        await page.getByRole("button", { name: "Place order", exact: true }).click();
+        await page.getByRole("button", { name: "Retry order submission", exact: true }).click();
         await page.getByText("QA-ORDER-001", { exact: true }).waitFor();
         qaExpect(state.orders.length === 2 && state.orders[0].idempotencyKey === state.orders[1].idempotencyKey, "Retry changed order idempotency", state.orders);
         qaExpect(state.orders[1].items[0].quantity === 1 && state.orders[1].items[0].expectedUnitPrice === 125, "Order payload changed", state.orders[1]);
+        qaExpect(state.orders[1].customer.firstName === "QA Customer Retained" && state.orders[1].customer.lastName === "Customer", "Order retry did not preserve the name", state.orders[1]);
         await qaScreenshot(page, "order-success");
         return { requests: 2, idempotencyRetained: true };
       });
@@ -386,7 +387,7 @@ try {
       await qaCheck("live-price-review", "§4.3 refreshed price requires review without discarded input", async () => {
         await qaRefresh(page, state, (value) => { value.catalog[0].price = 175; });
         qaExpect(await page.getByRole("button", { name: "Place order", exact: true }).isDisabled(), "Price changed without review");
-        qaExpect(await page.getByLabel("Name", { exact: true }).inputValue() === "QA Customer Retained", "Price review discarded input");
+        qaExpect(await page.getByLabel("First name", { exact: true }).inputValue() === "QA Customer Retained", "Price review discarded input");
         await page.getByRole("button", { name: "I reviewed the updated total", exact: true }).click();
         qaExpect(await page.getByRole("button", { name: "Place order", exact: true }).isEnabled(), "Reviewed price cannot proceed");
       });
@@ -503,7 +504,8 @@ try {
     await qaCase(makeQaState("farm-and-market"), {}, async ({ page, state }) => {
       await qaAddPlain(page);
       await page.getByRole("button", { name: "Review and place order", exact: true }).click();
-      await page.getByLabel("Name", { exact: true }).fill("QA Pending Customer");
+      await page.getByLabel("First name", { exact: true }).fill("QA Pending Customer");
+      await page.getByLabel("Last name", { exact: true }).fill("Customer");
       await page.getByLabel("Mobile number", { exact: true }).fill("09171234567");
       state.pendingOrder = true;
       await qaCheck("pending-order-rejects-add", "§4.1/4.3 pending submission cannot announce or accept additions", async () => {

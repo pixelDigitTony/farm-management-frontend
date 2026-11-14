@@ -64,7 +64,11 @@ export const sessionUserStore = {
 let refreshPromise: Promise<string | null> | null = null;
 const refreshLockName = "miss-v-auth-refresh";
 
-async function performRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function performRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  binary = false,
+): Promise<T> {
   const currentUser = sessionUserStore.get();
   if (
     !path.startsWith("/images/") &&
@@ -89,6 +93,7 @@ async function performRequest<T>(path: string, options: RequestInit = {}): Promi
     credentials: publicRequest ? "omit" : "include",
     headers,
   });
+  if (binary && response.ok) return (await response.blob()) as T;
   const body = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError(
@@ -148,9 +153,21 @@ export function restoreAccessToken() {
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return requestWithRefresh<T>(path, options, false);
+}
+
+export function apiBlob(path: string, options: RequestInit = {}): Promise<Blob> {
+  return requestWithRefresh<Blob>(path, options, true);
+}
+
+async function requestWithRefresh<T>(
+  path: string,
+  options: RequestInit,
+  binary: boolean,
+): Promise<T> {
   const requestToken = tokenStore.get();
   try {
-    return await performRequest<T>(path, options);
+    return await performRequest<T>(path, options, binary);
   } catch (error) {
     const isAuthOperation = path.startsWith("/auth/login") || path.startsWith("/auth/register");
     if (
@@ -160,7 +177,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       !path.startsWith("/public/")
     ) {
       const refreshed = await refreshAccessToken(requestToken);
-      if (refreshed) return performRequest<T>(path, options);
+      if (refreshed) return performRequest<T>(path, options, binary);
       tokenStore.clear();
     }
     throw error;

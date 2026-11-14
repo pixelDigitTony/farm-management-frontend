@@ -7,6 +7,18 @@ import { ApiError, api } from "@/api/client";
 import { CatalogDiscountPrice, LiveDiscountCountdown } from "@/components/CatalogDiscountPrice";
 import { StorefrontBlock } from "@/components/landing-page/blocks/StorefrontBlocks";
 import {
+  CheckoutDetails,
+  checkoutName,
+  emptyCustomer,
+} from "@/components/landing-page/CheckoutDetails";
+import {
+  CheckoutPayment,
+  emptyPayment,
+  type PaymentFields,
+  paymentImageTypes,
+  paymentTimeZone,
+} from "@/components/landing-page/CheckoutPayment";
+import {
   contrastingButtonText,
   LandingPageRenderer,
 } from "@/components/landing-page/LandingPageRenderer";
@@ -14,7 +26,6 @@ import { MyDayDialog } from "@/components/landing-page/MyDayDialog";
 import { StoredImage } from "@/components/StoredImage";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input, Label } from "@/components/ui/input";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { useLandingAnalytics } from "@/hooks/useLandingAnalytics";
 import { effectivePrice, useCatalogPricingClock } from "@/lib/catalog-discounts";
@@ -37,7 +48,14 @@ import type {
 } from "@/types/landing-page";
 import { defaultLandingPageCommerceSettings, normalizeLandingSections } from "@/types/landing-page";
 
+import {
+  type CheckoutPolicy,
+  defaultCheckoutPolicy,
+  type PreparedCheckout,
+} from "@/types/order-checkout";
+
 type PublicLandingPage = {
+  checkoutPolicy?: CheckoutPolicy;
   myDay?: PublicMyDay | null;
   myDayFrequency?: { timezone: string; localDate: string };
   analyticsEnabled?: boolean;
@@ -117,10 +135,14 @@ function restoreStorefrontFocus(opener: HTMLElement | null) {
 }
 
 export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
-  const [accessExpired, setAccessExpired] = useState(false);
-  const [myDayOpen, setMyDayOpen] = useState(false);
   const { slug: routeSlug = "" } = useParams();
   const slug = hostnameSlug ?? routeSlug;
+  return <LandingStorefront key={slug} slug={slug} />;
+}
+
+function LandingStorefront({ slug }: { slug: string }) {
+  const [accessExpired, setAccessExpired] = useState(false);
+  const [myDayOpen, setMyDayOpen] = useState(false);
   const [cart, setCart] = useState<CartLine[]>([]);
   const cartRef = useRef(cart);
   const setCartNow = useCallback((next: CartLine[]) => {
@@ -148,10 +170,24 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
   const [cartReadySlug, setCartReadySlug] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
+  const [customer, setCustomer] = useState(emptyCustomer);
+  const [payment, setPayment] = useState<PaymentFields>(emptyPayment);
+  const [preparation, setPreparation] = useState<PreparedCheckout>();
+  const [atPayment, setAtPayment] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+  const [uncertainOrder, setUncertainOrder] = useState<Record<string, unknown>>();
+  const [focusDetails, setFocusDetails] = useState(false);
+  const checkoutAction = useRef(false);
   const [reviewedPrices, setReviewedPrices] = useState("");
   const [priceNotice, setPriceNotice] = useState("");
   const [checkingPrices, setCheckingPrices] = useState(false);
-  const [success, setSuccess] = useState<{ orderNumber: string; total: string | number }>();
+  const [success, setSuccess] = useState<{
+    orderNumber: string;
+    total: string | number;
+    proofSubmitted?: boolean;
+  }>();
   const [choosing, setChoosing] = useState<LandingCatalogItem>();
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     crypto.randomUUID().replaceAll("-", "_"),
@@ -165,6 +201,16 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
     refetchOnReconnect: "always",
     refetchInterval: 30_000,
   });
+  const policy = page.data?.checkoutPolicy ?? defaultCheckoutPolicy;
+  useEffect(() => {
+    if (preparation && preparation.policy.revision !== policy.revision) {
+      setAtPayment(false);
+      setFocusDetails(true);
+      setCheckoutError(
+        "Checkout settings changed. Review your details before continuing. If you already paid, keep your original payment details.",
+      );
+    }
+  }, [preparation, policy.revision]);
   const storageKey =
     page.data?.pageId && page.data.businessId
       ? `miss-v-cart:${page.data.businessId}:${page.data.pageId}`
@@ -249,7 +295,7 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
     [cart, page.data?.catalogItems, now],
   );
   const pricingSignature = JSON.stringify([
-    pricedCart.map((line) => [line.key, line.unitPrice, line.unavailable]),
+    pricedCart.map((line) => [line.key, line.quantity, line.unitPrice, line.unavailable]),
     page.data?.variant.commerce,
   ]);
   const pricesNeedReview = checkout && pricingSignature !== reviewedPrices;
@@ -317,12 +363,23 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
   );
   const order = useMutation({
     mutationFn: (payload: Record<string, unknown>) =>
-      api<{ orderNumber: string; status: string; total: string | number }>(
-        `/public/landing-pages/${encodeURIComponent(slug)}/orders`,
-        { method: "POST", body: JSON.stringify(payload) },
-      ),
+      api<{
+        orderNumber: string;
+        status: string;
+        total: string | number;
+        proofSubmitted?: boolean;
+      }>(`/public/landing-pages/${encodeURIComponent(slug)}/orders`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
     onSuccess: (result) => {
-      setSuccess({ orderNumber: result.orderNumber, total: result.total });
+      setSuccess(result);
+      setUncertainOrder(undefined);
+      setCustomer(emptyCustomer);
+      setPayment(emptyPayment);
+      setPreparation(undefined);
+      setAtPayment(false);
+      setCheckoutError("");
       setCartNow([]);
       setCheckout(false);
       setIdempotencyKey(crypto.randomUUID().replaceAll("-", "_"));
@@ -330,7 +387,26 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
     onSettled: () => {
       pendingRef.current = false;
     },
-    onError: async (error) => {
+    onError: async (error, payload) => {
+      setCheckoutError(error.message);
+      if (!(error instanceof ApiError) || error.status >= 500 || error.status === 429) {
+        setUncertainOrder(payload);
+        return;
+      }
+      setUncertainOrder(undefined);
+      if (
+        error.code === "CHECKOUT_SETTINGS_CHANGED" ||
+        error.code === "PAYMENT_PREPARATION_EXPIRED" ||
+        error.code === "CUSTOMER_EMAIL_REQUIRED"
+      ) {
+        setAtPayment(false);
+        setFocusDetails(true);
+        await page.refetch();
+      }
+      if (error.status === 404) await page.refetch();
+      if (error.code === "PAYMENT_PROOF_INVALID") {
+        setPayment((current) => ({ ...current, proofId: undefined }));
+      }
       if (
         error instanceof ApiError &&
         ["PRICES_CHANGED", "PRODUCT_NOT_ACTIVE_NOW"].includes(error.code ?? "")
@@ -355,7 +431,7 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
         candidate.sourceType === item.sourceType &&
         candidate.sourceId === item.sourceId,
     );
-    if (pendingRef.current || order.isPending)
+    if (pendingRef.current || order.isPending || uncertainOrder)
       return { acceptedQuantity: 0, rejectionReason: "PENDING_SUBMISSION" };
     if (!currentItem) return { acceptedQuantity: 0, rejectionReason: "UNAVAILABLE_SELECTION" };
     const currentVariant =
@@ -371,7 +447,7 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
       variant: currentVariant,
       requestedQuantity: quantity,
       currentQuantity: existing?.quantity ?? 0,
-      pending: order.isPending,
+      pending: order.isPending || Boolean(uncertainOrder),
     });
     if (!result.acceptedQuantity) return result;
     setSuccess(undefined);
@@ -410,12 +486,15 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
       return {
         acceptedQuantity: 0,
         rejectionReason:
-          pendingRef.current || order.isPending ? "PENDING_SUBMISSION" : "UNAVAILABLE_SELECTION",
+          pendingRef.current || order.isPending || uncertainOrder
+            ? "PENDING_SUBMISSION"
+            : "UNAVAILABLE_SELECTION",
       };
     if (currentItem.variants.length && !variant) {
       if (
         !pendingRef.current &&
         !order.isPending &&
+        !uncertainOrder &&
         currentItem.isAvailable &&
         currentItem.effectiveActive !== false
       ) {
@@ -426,14 +505,16 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
       return {
         acceptedQuantity: 0,
         rejectionReason:
-          pendingRef.current || order.isPending ? "PENDING_SUBMISSION" : "UNAVAILABLE_SELECTION",
+          pendingRef.current || order.isPending || uncertainOrder
+            ? "PENDING_SUBMISSION"
+            : "UNAVAILABLE_SELECTION",
       };
     }
     return addLine(item, variant, quantity, shopNow);
   }
 
   function changeQuantity(key: string, quantity: number) {
-    if (pendingRef.current || order.isPending) return;
+    if (pendingRef.current || order.isPending || uncertainOrder) return;
     const line = cartRef.current.find((candidate) => candidate.key === key);
     if (!line) return;
     if (quantity > line.quantity) {
@@ -469,33 +550,12 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
           : cartOpener.current);
   }
 
-  function submitOrder(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pricesNeedReview || priceNotice || page.isFetching) {
-      setPriceNotice("Prices have changed. Review the updated total before placing your order.");
-      return;
-    }
-    if (pricedCart.some((line) => line.unavailable)) {
-      toast.error("Remove unavailable products from your cart first.");
-      return;
-    }
-    if (!pricedCart.length || !minimumReached || order.isPending || pendingRef.current) return;
-    const values = Object.fromEntries(new FormData(event.currentTarget));
-    const fulfillmentMethod = String(values.fulfillmentMethod);
-    if (!commerce.fulfillmentMethods.includes(fulfillmentMethod as "PICKUP" | "DELIVERY")) return;
-    pendingRef.current = true;
-    order.mutate({
+  const checkoutEndpoint = `/public/landing-pages/${encodeURIComponent(slug)}`;
+  function checkoutCart(fulfillmentMethod: "PICKUP" | "DELIVERY") {
+    return {
       idempotencyKey,
-      analyticsSessionId: analytics.sessionId(),
-      customer: {
-        name: String(values.name).trim(),
-        phone: String(values.phone).trim(),
-        email: String(values.email ?? "").trim(),
-      },
       fulfillmentMethod,
-      deliveryAddress:
-        fulfillmentMethod === "DELIVERY" ? String(values.deliveryAddress).trim() : "",
-      paymentMethod: fulfillmentMethod === "DELIVERY" ? "CASH_ON_DELIVERY" : "PAY_ON_PICKUP",
+      deliveryAddress: fulfillmentMethod === "DELIVERY" ? customer.deliveryAddress.trim() : "",
       items: pricedCart.map((line) => ({
         sourceType: line.sourceType,
         sourceId: line.sourceId,
@@ -506,8 +566,174 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
       expectedTotal: Number(
         (cartTotal + (fulfillmentMethod === "DELIVERY" ? commerce.deliveryFee : 0)).toFixed(2),
       ),
-      customerNotes: String(values.customerNotes ?? "").trim(),
+    };
+  }
+  function canSubmit() {
+    return Boolean(
+      pricedCart.length &&
+        minimumReached &&
+        !pricesNeedReview &&
+        !priceNotice &&
+        !page.isFetching &&
+        !page.isError &&
+        !pricedCart.some((line) => line.unavailable) &&
+        !order.isPending &&
+        !pendingRef.current,
+    );
+  }
+  async function preparePayment(fulfillment: "PICKUP" | "DELIVERY") {
+    return api<PreparedCheckout>(`${checkoutEndpoint}/checkout/prepare`, {
+      method: "POST",
+      body: JSON.stringify(checkoutCart(fulfillment)),
     });
+  }
+  function routeCheckoutError(error: unknown) {
+    const message = error instanceof Error ? error.message : "Checkout could not be refreshed.";
+    setCheckoutError(message);
+    if (
+      error instanceof ApiError &&
+      ["PRICES_CHANGED", "PRODUCT_NOT_ACTIVE_NOW"].includes(error.code ?? "")
+    ) {
+      setReviewedPrices("");
+      setPriceNotice(message);
+      void page.refetch();
+    }
+    if (
+      error instanceof ApiError &&
+      (error.status === 404 || error.code === "CHECKOUT_SETTINGS_CHANGED")
+    )
+      void page.refetch();
+  }
+  function submitOrder(fulfillmentMethod: "PICKUP" | "DELIVERY", prepared?: PreparedCheckout) {
+    if (!canSubmit()) return;
+    const evidence =
+      prepared?.capability && payment.method && payment.proofId && payment.localTime
+        ? {
+            senderName: payment.senderName.trim(),
+            reference: payment.reference.trim(),
+            amount: payment.amount.trim(),
+            paidAt: new Date(`${payment.localTime}+08:00`).toISOString(),
+            timeZone: paymentTimeZone,
+            sendingBank: payment.sendingBank.trim(),
+            note: payment.note.trim(),
+            proofId: payment.proofId,
+            capability: prepared.capability,
+          }
+        : undefined;
+    if (policy.requirePaymentProof && (!evidence || prepared?.policy.revision !== policy.revision))
+      return;
+    pendingRef.current = true;
+    setCheckoutError("");
+    order.mutate({
+      ...checkoutCart(fulfillmentMethod),
+      analyticsSessionId: analytics.sessionId(),
+      customer: {
+        firstName: customer.firstName.trim(),
+        lastName: customer.lastName.trim(),
+        middleName: customer.middleName.trim(),
+        suffix: customer.suffix.trim(),
+        phone: customer.phone.trim(),
+        email: customer.email.trim(),
+      },
+      expectedPolicyRevision: policy.revision,
+      paymentMethod: evidence
+        ? payment.method
+        : fulfillmentMethod === "DELIVERY"
+          ? "CASH_ON_DELIVERY"
+          : "PAY_ON_PICKUP",
+      paymentSubmission: evidence,
+      customerNotes: customer.customerNotes.trim(),
+    });
+  }
+  async function continueCheckout(fulfillment: "PICKUP" | "DELIVERY") {
+    if (!canSubmit() || checkoutAction.current) return;
+    setCheckoutError("");
+    setCustomer({ ...customer, fulfillment });
+    if (!policy.requirePaymentProof) {
+      submitOrder(fulfillment);
+      return;
+    }
+    checkoutAction.current = true;
+    setPreparing(true);
+    try {
+      const next = await preparePayment(fulfillment);
+      if (policy.revision !== next.policy.revision) await page.refetch();
+      if (next.policy.requireCustomerEmail && !customer.email.trim()) {
+        setCheckoutError("Enter your email address before continuing.");
+        return;
+      }
+      if (!next.policy.requirePaymentProof) {
+        setCheckoutError("Payment settings changed. Review your order before continuing.");
+        return;
+      }
+      if (preparation && next.policy.revision !== preparation.policy.revision && payment.method) {
+        const oldAccount = preparation.policy.methods.find(
+          (method) => method.method === payment.method,
+        );
+        const newAccount = next.policy.methods.find((method) => method.method === payment.method);
+        if (
+          !newAccount ||
+          !oldAccount ||
+          oldAccount.accountName !== newAccount.accountName ||
+          oldAccount.accountNumber !== newAccount.accountNumber ||
+          oldAccount.bankName !== newAccount.bankName ||
+          oldAccount.branch !== newAccount.branch
+        ) {
+          setPayment({ ...payment, proofId: undefined });
+          setCheckoutError(
+            "The receiving account changed. If you already paid, contact the store before making another transfer.",
+          );
+        }
+      }
+      setPreparation(next);
+      setAtPayment(true);
+    } catch (error) {
+      routeCheckoutError(error);
+    } finally {
+      checkoutAction.current = false;
+      setPreparing(false);
+    }
+  }
+
+  async function uploadPayment(file?: File) {
+    if (checkoutAction.current || !payment.method || !customer.fulfillment) return;
+    setCheckoutError("");
+    setPayment((current) => ({ ...current, file, proofId: undefined }));
+    if (!file) return;
+    if (!paymentImageTypes.includes(file.type) || file.size > 10 * 1024 * 1024 || !file.size) {
+      setPayment((current) => ({ ...current, file: undefined }));
+      setCheckoutError("Choose a JPEG, PNG, or WebP screenshot up to 10 MiB.");
+      return;
+    }
+    checkoutAction.current = true;
+    setUploading(true);
+    try {
+      const next = await preparePayment(customer.fulfillment);
+      if (!next.capability || next.policy.revision !== preparation?.policy.revision) {
+        setAtPayment(false);
+        await page.refetch();
+        setCheckoutError(
+          "Payment settings changed. Review the current payment options before uploading.",
+        );
+        return;
+      }
+      const result = await api<{ proofId: string }>(`${checkoutEndpoint}/payment-proofs`, {
+        method: "POST",
+        body: file,
+        headers: {
+          "Content-Type": file.type,
+          "X-Payment-Method": payment.method,
+          "X-Payment-Capability": next.capability,
+        },
+      });
+      setPreparation(next);
+      setPayment((current) => ({ ...current, proofId: result.proofId }));
+    } catch (error) {
+      routeCheckoutError(error);
+    } finally {
+      checkoutAction.current = false;
+      setUploading(false);
+    }
   }
 
   const barVisible =
@@ -613,10 +839,116 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
             component.content.instagramUrl),
       ),
   );
+  const busyCheckout = order.isPending || preparing || uploading;
+  function reviewUpdatedPrices() {
+    setReviewedPrices(pricingSignature);
+    setPriceNotice("");
+    if (atPayment) {
+      setAtPayment(false);
+      setFocusDetails(true);
+      setCheckoutError(
+        "Review the updated total. If you already paid, keep your original payment details.",
+      );
+    }
+  }
+  const contactLink = myDayContactSection ?? contactSection;
+  const checkoutSupport = (policy.requirePaymentProof || preparation) && contactLink && (
+    <Button
+      type="button"
+      variant="ghost"
+      className="h-auto whitespace-normal p-0 text-left underline"
+      onClick={() => {
+        setCartOpen(false);
+        window.setTimeout(
+          () => document.getElementById(contactLink.id)?.scrollIntoView({ block: "start" }),
+          0,
+        );
+      }}
+    >
+      Contact the store about a payment
+    </Button>
+  );
+  const checkoutBlocked =
+    pricesNeedReview ||
+    Boolean(priceNotice) ||
+    page.isError ||
+    pricedCart.some((line) => line.unavailable) ||
+    !minimumReached;
+  const checkoutForm = uncertainOrder ? (
+    <div className="mt-5 space-y-3" role="status">
+      <p>
+        We could not confirm whether your order was received. Retry to check and complete the same
+        submission.
+      </p>
+      {checkoutError && <p>{checkoutError}</p>}
+      <Button
+        disabled={order.isPending}
+        onClick={() => {
+          if (pendingRef.current) return;
+          pendingRef.current = true;
+          order.mutate(uncertainOrder);
+        }}
+      >
+        Retry order submission
+      </Button>
+    </div>
+  ) : atPayment &&
+    preparation &&
+    policy.requirePaymentProof &&
+    !pricesNeedReview &&
+    !priceNotice ? (
+    <CheckoutPayment
+      methods={preparation.policy.methods}
+      total={preparation.total}
+      customer={checkoutName(customer)}
+      fulfillment={customer.fulfillment === "DELIVERY" ? "Delivery" : "Pickup"}
+      value={payment}
+      onChange={setPayment}
+      onFile={(file) => void uploadPayment(file)}
+      onRetry={() => void uploadPayment(payment.file)}
+      uploading={uploading}
+      busy={order.isPending}
+      blocked={checkoutBlocked || page.isFetching}
+      error={checkoutError}
+      onBack={() => {
+        setAtPayment(false);
+        setFocusDetails(true);
+      }}
+      onSubmit={() => {
+        if (customer.fulfillment) {
+          if (checkoutCart(customer.fulfillment).expectedTotal !== Number(preparation.total)) {
+            setAtPayment(false);
+            setFocusDetails(true);
+            setCheckoutError(
+              "Review the updated total before submitting. If you already paid, keep your original payment details.",
+            );
+            return;
+          }
+          submitOrder(customer.fulfillment, preparation);
+        }
+      }}
+    />
+  ) : (
+    <CheckoutDetails
+      subtotal={cartTotal}
+      theme={page.data.variant.schemaVersion === 2 ? page.data.variant.theme : undefined}
+      settings={commerce}
+      value={customer}
+      onChange={setCustomer}
+      pending={busyCheckout}
+      blocked={checkoutBlocked || page.isFetching}
+      proofRequired={policy.requirePaymentProof}
+      emailRequired={policy.requireCustomerEmail === true}
+      error={checkoutError}
+      focus={focusDetails}
+      onBack={() => setCheckout(false)}
+      onContinue={(fulfillment) => void continueCheckout(fulfillment)}
+    />
+  );
   const openCart = () => {
     captureCartOpener();
     setSuccess(undefined);
-    setCheckout(false);
+    if (!checkout) setAtPayment(false);
     setCartOpen(true);
   };
   async function beginCheckout() {
@@ -631,6 +963,7 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
     setReviewedPrices(pricingSignature);
     setPriceNotice("");
     setSuccess(undefined);
+    setAtPayment(false);
     setCheckout(true);
   }
   const barAvailable = mobile && commerce.orderingEnabled && cartCount > 0;
@@ -704,37 +1037,20 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
         <div role="status">
           <strong>Order received: {success.orderNumber}</strong>
           <p>Total: {formatPeso(success.total)}</p>
+          {success.proofSubmitted && <p>Your store will review your order and payment proof.</p>}
         </div>
       ) : checkout && !cartOpen ? (
         <>
           {(pricesNeedReview || priceNotice) && (
             <div role="alert">
               <p>{priceNotice || "Prices changed. Review the updated total."}</p>
-              <Button
-                disabled={page.isFetching}
-                onClick={() => {
-                  setReviewedPrices(pricingSignature);
-                  setPriceNotice("");
-                }}
-              >
+              <Button disabled={page.isFetching} onClick={reviewUpdatedPrices}>
                 I reviewed the updated total
               </Button>
             </div>
           )}
-          <CheckoutForm
-            subtotal={cartTotal}
-            theme={page.data.variant.schemaVersion === 2 ? page.data.variant.theme : undefined}
-            settings={commerce}
-            pending={order.isPending || page.isFetching}
-            blocked={
-              pricesNeedReview ||
-              Boolean(priceNotice) ||
-              pricedCart.some((l) => l.unavailable) ||
-              !minimumReached
-            }
-            onBack={() => setCheckout(false)}
-            onSubmit={submitOrder}
-          />
+          {checkoutForm}
+          {checkoutSupport}
         </>
       ) : (
         <Button
@@ -967,7 +1283,9 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
               </div>
               <DialogTitle className="mt-5">Order received</DialogTitle>
               <DialogDescription>
-                The owner will review your order before confirming it.
+                {success?.proofSubmitted
+                  ? "Your store will review your order and payment proof."
+                  : "The owner will review your order before confirming it."}
               </DialogDescription>
               <div className="lp-checkout-total mt-6 rounded-2xl p-5">
                 <p className="text-xs font-bold uppercase tracking-wide text-stone-500">
@@ -997,29 +1315,14 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
                     size="sm"
                     variant="outline"
                     disabled={page.isFetching}
-                    onClick={() => {
-                      setReviewedPrices(pricingSignature);
-                      setPriceNotice("");
-                    }}
+                    onClick={reviewUpdatedPrices}
                   >
                     I reviewed the updated total
                   </Button>
                 </div>
               )}
-              <CheckoutForm
-                subtotal={cartTotal}
-                theme={page.data.variant.schemaVersion === 2 ? page.data.variant.theme : undefined}
-                settings={commerce}
-                pending={order.isPending || page.isFetching}
-                blocked={
-                  pricesNeedReview ||
-                  Boolean(priceNotice) ||
-                  pricedCart.some((line) => line.unavailable) ||
-                  !minimumReached
-                }
-                onBack={() => setCheckout(false)}
-                onSubmit={submitOrder}
-              />
+              {checkoutForm}
+              {checkoutSupport}
             </>
           ) : (
             <>
@@ -1116,19 +1419,7 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
                   checkingPrices ||
                   pricedCart.some((line) => line.unavailable)
                 }
-                onClick={async () => {
-                  setCheckingPrices(true);
-                  const result = await page.refetch();
-                  setCheckingPrices(false);
-                  if (result.isError) {
-                    toast.error("Unable to refresh prices. Please try again.");
-                    return;
-                  }
-                  setReviewedPrices(pricingSignature);
-                  setPriceNotice("");
-                  analytics.track("checkout_started");
-                  setCheckout(true);
-                }}
+                onClick={() => void beginCheckout()}
               >
                 {checkingPrices ? "Checking prices..." : "Continue to checkout"}
               </Button>
@@ -1137,160 +1428,5 @@ export function PublicLandingPage({ slug: hostnameSlug }: { slug?: string }) {
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-function CheckoutForm({
-  subtotal,
-  theme,
-  settings,
-  pending,
-  blocked,
-  onBack,
-  onSubmit,
-}: {
-  subtotal: number;
-  theme?: LandingPageTheme;
-  settings: LandingPageCommerceSettings;
-  pending: boolean;
-  blocked: boolean;
-  onBack: () => void;
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
-}) {
-  const [method, setMethod] = useState<"PICKUP" | "DELIVERY">(
-    settings.fulfillmentMethods[0] ?? "PICKUP",
-  );
-  const validMethod = settings.fulfillmentMethods.includes(method);
-  const effectiveMethod = validMethod ? method : settings.fulfillmentMethods[0];
-  const [methodNotice, setMethodNotice] = useState("");
-  useEffect(() => {
-    if (!validMethod) {
-      const replacement = settings.fulfillmentMethods[0];
-      if (replacement) setMethod(replacement);
-      setMethodNotice(
-        replacement
-          ? `Your previous delivery method is no longer available. ${replacement === "PICKUP" ? "Pickup" : "Delivery"} was selected.`
-          : "",
-      );
-    }
-  }, [validMethod, settings.fulfillmentMethods]);
-  const deliveryFee = effectiveMethod === "DELIVERY" ? settings.deliveryFee : 0;
-  const total = subtotal + deliveryFee;
-  return (
-    <form className="mt-5 space-y-4 lp-checkout-form" onSubmit={onSubmit}>
-      {!effectiveMethod ? (
-        <p role="status">No fulfillment methods are currently available. Please try again later.</p>
-      ) : methodNotice ? (
-        <p role="status">{methodNotice}</p>
-      ) : null}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label htmlFor="checkout-name">
-          <Label>Name</Label>
-          <Input id="checkout-name" name="name" required maxLength={120} />
-        </label>
-        <label htmlFor="checkout-phone">
-          <Label>Mobile number</Label>
-          <Input id="checkout-phone" name="phone" required maxLength={40} inputMode="tel" />
-        </label>
-      </div>
-      <label htmlFor="checkout-email">
-        <Label>Email (optional)</Label>
-        <Input id="checkout-email" name="email" type="email" maxLength={160} />
-      </label>
-      <div>
-        <Label>How will you receive the order?</Label>
-        <div
-          className={`grid gap-3 ${settings.fulfillmentMethods.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}
-        >
-          {settings.fulfillmentMethods.map((option) => (
-            <button
-              key={option}
-              type="button"
-              className="lp-option rounded-xl border p-3 text-sm font-semibold"
-              aria-pressed={effectiveMethod === option}
-              style={
-                theme && effectiveMethod === option
-                  ? {
-                      background: theme.primaryColor,
-                      color: contrastingButtonText(theme.primaryColor),
-                      borderColor: theme.primaryColor,
-                    }
-                  : undefined
-              }
-              onClick={() => {
-                setMethod(option);
-                setMethodNotice("");
-              }}
-            >
-              {option === "PICKUP" ? "Pickup" : "Delivery"}
-            </button>
-          ))}
-        </div>
-        <input type="hidden" name="fulfillmentMethod" value={effectiveMethod ?? ""} />
-      </div>
-      <label htmlFor="checkout-address" hidden={effectiveMethod !== "DELIVERY"}>
-        <Label>Delivery address</Label>
-        <textarea
-          id="checkout-address"
-          name="deliveryAddress"
-          required={effectiveMethod === "DELIVERY"}
-          maxLength={500}
-          className="min-h-24 w-full rounded-xl border border-pink-100 p-3 text-sm"
-        />
-      </label>
-      <label htmlFor="checkout-notes">
-        <Label>Order notes (optional)</Label>
-        <textarea
-          id="checkout-notes"
-          name="customerNotes"
-          maxLength={1000}
-          className="min-h-20 w-full rounded-xl border border-pink-100 p-3 text-sm"
-        />
-      </label>
-      <div className="lp-checkout-total rounded-xl p-4 text-sm">
-        <div className="flex justify-between text-stone-600">
-          <span>Subtotal</span>
-          <span>{formatPeso(subtotal)}</span>
-        </div>
-        {effectiveMethod === "DELIVERY" && (
-          <div className="mt-2 flex justify-between text-stone-600">
-            <span>Delivery fee</span>
-            <span>{formatPeso(deliveryFee)}</span>
-          </div>
-        )}
-        <div className="flex justify-between font-bold">
-          <span>Total</span>
-          <span className="lp-commerce-price">{formatPeso(total)}</span>
-        </div>
-        {effectiveMethod && (
-          <p className="mt-2 text-xs text-stone-500">
-            {effectiveMethod === "DELIVERY" ? "Cash on delivery" : "Pay when you pick up the order"}
-            . Submitting does not charge you online.
-          </p>
-        )}
-        {settings.checkoutInstructions && (
-          <p className="mt-3 border-t border-pink-100 pt-3 text-xs text-stone-600">
-            {settings.checkoutInstructions}
-          </p>
-        )}
-      </div>
-      <div className="flex gap-3">
-        <Button type="button" className="flex-1" variant="outline" onClick={onBack}>
-          Back to cart
-        </Button>
-        <Button
-          type="submit"
-          className="flex-1"
-          style={
-            theme
-              ? { background: theme.primaryColor, color: contrastingButtonText(theme.primaryColor) }
-              : undefined
-          }
-          disabled={pending || blocked || !effectiveMethod}
-        >
-          {pending ? "Submitting..." : "Place order"}
-        </Button>
-      </div>
-    </form>
   );
 }
