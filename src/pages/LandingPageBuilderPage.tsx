@@ -6,12 +6,14 @@ import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import * as v from "valibot";
 import { ApiError, api, sessionUserStore } from "@/api/client";
+import { hasStorefrontContent } from "@/components/landing-page/blocks/StorefrontBlocks";
 import {
   BackgroundInspector,
   BlockInspector,
   ColorField,
   InspectorField,
   InspectorSelect,
+  MotionInspector,
 } from "@/components/landing-page/editor/Inspector";
 import { LandingWorkspaceControls } from "@/components/landing-page/editor/LandingWorkspaceControls";
 import { MobileEditorPanel } from "@/components/landing-page/editor/MobileEditorPanel";
@@ -27,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { useDraftAutosave } from "@/hooks/useDraftAutosave";
+import { motionIsStatic } from "@/lib/landing-page/motion-profiles";
 import { blockRegistry } from "@/lib/landing-page/registry";
 import { landingPageVariantUpdateSchema } from "@/lib/landing-page/schema";
 import { reconcileSectionLinks } from "@/lib/landing-page/section-links";
@@ -71,6 +74,44 @@ function documentBody(d: LandingPageVariant) {
     sections: d.sections,
   };
 }
+function MotionCoverage({ draft, small }: { draft: LandingPageVariant; small: boolean }) {
+  const inline =
+    draft.commerce.orderingEnabled &&
+    draft.goal === "SHOP" &&
+    draft.sections.some(
+      (section) =>
+        section.enabled &&
+        section.components.some(
+          (component) =>
+            component.enabled && component.appearance?.orderPresentation === "INLINE_SUMMARY",
+        ),
+    );
+  const visible = draft.sections
+    .filter((section) => section.enabled)
+    .flatMap((section) =>
+      section.components
+        .filter(
+          (component) =>
+            component.enabled &&
+            (draft.schemaVersion !== 2 || hasStorefrontContent(component)) &&
+            (!inline || component.id !== draft.commerce.contactBlockId),
+        )
+        .map(
+          (component) =>
+            draft.theme.motionLevel === "OFF" ||
+            motionIsStatic(section.motion, small) ||
+            motionIsStatic(component.motion, small),
+        ),
+    );
+  const disabled = visible.filter(Boolean).length;
+  return (
+    <p className="lb-help">
+      {visible.length - disabled} of {visible.length} visible components configured to animate at
+      this width. {disabled} static.
+    </p>
+  );
+}
+
 export function LandingPageBuilderPage() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -118,6 +159,7 @@ export function LandingPageBuilderPage() {
   }, []);
   const [preview, setPreview] = useState(false);
   const [motionOff, setMotionOff] = useState(false);
+  const [motionReplay, setMotionReplay] = useState(0);
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
   const mobileOverlayOpen = mobile && (leftOpen || rightOpen || Boolean(mobilePanel));
@@ -1070,6 +1112,13 @@ export function LandingPageBuilderPage() {
               />
               Motion off
             </label>
+            <button
+              type="button"
+              disabled={motionOff}
+              onClick={() => setMotionReplay((value) => value + 1)}
+            >
+              Replay motion
+            </button>
           </MobileEditorPanel>
         </>
       )}
@@ -1317,6 +1366,13 @@ export function LandingPageBuilderPage() {
             />
             Motion off
           </label>
+          <button
+            type="button"
+            disabled={motionOff}
+            onClick={() => setMotionReplay((value) => value + 1)}
+          >
+            Replay motion
+          </button>
           <label>
             Width{" "}
             <input
@@ -1521,6 +1577,7 @@ export function LandingPageBuilderPage() {
                 mode: preview ? "PREVIEW" : "EDIT",
                 selectedId: blockId,
                 motionOff,
+                motionReplay,
               }}
               onSelect={(id, sid) => select(sid, id)}
             />
@@ -1578,7 +1635,7 @@ export function LandingPageBuilderPage() {
                       <h2>Section</h2>
                       {mobile && (
                         <div className="lb-tabs" role="tablist">
-                          {["Content", "Appearance", ...(v2 ? ["Advanced"] : [])].map((tab) => (
+                          {["Content", "Appearance", "Advanced"].map((tab) => (
                             <button
                               key={tab}
                               type="button"
@@ -1610,6 +1667,13 @@ export function LandingPageBuilderPage() {
                           />
                         </InspectorField>
                       </div>
+                      {(!mobile || sectionTab === "Advanced") && (
+                        <MotionInspector
+                          owner="SECTION"
+                          value={section.motion}
+                          onChange={(motion) => updateSection({ ...section, motion })}
+                        />
+                      )}
                       {v2 && (!mobile || sectionTab === "Advanced") && (
                         <InspectorField label="Anchor">
                           <input
@@ -1711,6 +1775,64 @@ export function LandingPageBuilderPage() {
                 {inspector === "Theme" && (
                   <>
                     <h2>Design system</h2>
+                    <InspectorSelect
+                      label="Motion style"
+                      value={draft.theme.motionStyle ?? "STANDARD"}
+                      values={["STANDARD", "BOUTIQUE_LOOKBOOK"]}
+                      onChange={(value) =>
+                        commit({
+                          ...draft,
+                          theme: {
+                            ...draft.theme,
+                            motionStyle: value as "STANDARD" | "BOUTIQUE_LOOKBOOK",
+                          },
+                        })
+                      }
+                    />
+                    <InspectorSelect
+                      label="Motion intensity"
+                      value={draft.theme.motionLevel ?? "SUBTLE"}
+                      values={["OFF", "SUBTLE", "EXPRESSIVE"]}
+                      onChange={(value) =>
+                        commit({
+                          ...draft,
+                          theme: {
+                            ...draft.theme,
+                            motionLevel: value as "OFF" | "SUBTLE" | "EXPRESSIVE",
+                          },
+                        })
+                      }
+                    />
+                    <MotionCoverage draft={draft} small={width < 768} />
+                    <p className="lb-help">
+                      Recommended motion replaces motion overrides in this draft.
+                    </p>
+                    <button
+                      type="button"
+                      className="lb-text-button"
+                      onClick={() =>
+                        commit({
+                          ...draft,
+                          theme: {
+                            ...draft.theme,
+                            ...(draft.template?.id === "everyday-boutique" ||
+                            draft.theme.motionStyle === "BOUTIQUE_LOOKBOOK"
+                              ? { motionStyle: "BOUTIQUE_LOOKBOOK", motionLevel: "EXPRESSIVE" }
+                              : { motionLevel: "SUBTLE" }),
+                          },
+                          sections: draft.sections.map((section) => ({
+                            ...section,
+                            motion: undefined,
+                            components: section.components.map((component) => ({
+                              ...component,
+                              motion: undefined,
+                            })),
+                          })),
+                        })
+                      }
+                    >
+                      Apply recommended motion
+                    </button>
                     {v2 && (
                       <InspectorSelect
                         label="Body font"
@@ -1787,20 +1909,6 @@ export function LandingPageBuilderPage() {
                               theme: {
                                 ...draft.theme,
                                 contentMaxWidth: Number(value) as 1120 | 1280 | 1440,
-                              },
-                            })
-                          }
-                        />
-                        <InspectorSelect
-                          label="Motion intensity"
-                          value={draft.theme.motionLevel}
-                          values={["OFF", "SUBTLE", "EXPRESSIVE"]}
-                          onChange={(value) =>
-                            commit({
-                              ...draft,
-                              theme: {
-                                ...draft.theme,
-                                motionLevel: value as "OFF" | "SUBTLE" | "EXPRESSIVE",
                               },
                             })
                           }

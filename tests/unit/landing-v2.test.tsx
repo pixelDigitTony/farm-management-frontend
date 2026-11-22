@@ -18,8 +18,9 @@ import {
   type LandingPageVariant,
 } from "@/types/landing-page";
 
-vi.mock("@/components/landing-page/motion/LandingMotion", () => ({
-  useLandingMotion: () => ({ mode: "PUBLIC", off: true, small: true }),
+vi.mock("@/components/landing-page/motion/LandingMotion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/landing-page/motion/LandingMotion")>()),
+  useLandingMotion: () => ({ mode: "PUBLIC", off: true, small: true, preset: "REVEAL" }),
   DepthPlane: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock("@/components/ImageUpload", () => ({ ImageUpload: () => null }));
@@ -285,11 +286,11 @@ describe("V2 storefront actions and editing", () => {
     render(<Editor />);
     fireEvent.click(screen.getByRole("tab", { name: "Motion" }));
     fireEvent.change(screen.getByLabelText("Motion preset"), { target: { value: "REVEAL" } });
-    const duration = screen.getByLabelText(/Duration ms/i);
-    expect(duration).toHaveAttribute("min", "150");
-    expect(duration).toHaveAttribute("max", "900");
-    fireEvent.change(duration, { target: { value: 650 } });
-    expect(saved.motion?.durationMs).toBe(650);
+    const duration = screen.getByLabelText(/Entrance duration/i);
+    expect(duration).toHaveAttribute("min", "1");
+    expect(duration).toHaveAttribute("max", "2");
+    fireEvent.change(duration, { target: { value: 1.65 } });
+    expect(saved.motion?.durationMs).toBe(1650);
     expect(safeParse(landingPageComponentSchema, saved).success).toBe(true);
   });
 });

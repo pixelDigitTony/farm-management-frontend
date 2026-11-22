@@ -5,7 +5,8 @@ import { ResponsiveImage } from "@/components/landing-page/ResponsiveImage";
 import { StoredImage } from "@/components/StoredImage";
 import type { BackgroundSettings } from "@/types/landing-page";
 
-vi.mock("@/components/landing-page/motion/LandingMotion", () => ({
+vi.mock("@/components/landing-page/motion/LandingMotion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/landing-page/motion/LandingMotion")>()),
   useLandingMotion: () => ({ mode: "PUBLIC", off: false }),
 }));
 const engine = vi.hoisted(() => ({ mount: vi.fn() }));

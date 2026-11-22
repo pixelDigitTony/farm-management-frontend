@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CatalogDiscountPrice } from "@/components/CatalogDiscountPrice";
+import { LandingDialogContent } from "@/components/landing-page/motion/LandingDialogContent";
 import { StoredImage } from "@/components/StoredImage";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { effectivePrice } from "@/lib/catalog-discounts";
 import {
   landingActionInk as contrastingButtonText,
@@ -67,6 +68,7 @@ export function MyDayStory({
     <div className="space-y-4 break-words" style={landingThemeStyle(theme)}>
       <div className="aspect-[4/3] max-h-[38dvh] overflow-hidden rounded-xl bg-stone-100">
         <StoredImage
+          data-lp-motion="media"
           placeholder="skeleton"
           src={item.mediaUrls[0]}
           alt={item.name}
@@ -77,7 +79,9 @@ export function MyDayStory({
         <p className="text-sm">
           {index + 1} of {eligible.length}
         </p>
-        <h3 className="text-xl font-semibold">{item.name}</h3>
+        <h3 data-lp-motion="heading" className="text-xl font-semibold">
+          {item.name}
+        </h3>
         <CatalogDiscountPrice
           now={now}
           from={item.variants.length > 0}
@@ -309,13 +313,15 @@ export function MyDayDialog(props: Omit<Props, "campaign"> & { campaign: PublicM
           if (!value) setOpened(undefined);
         }}
       >
-        <DialogContent
+        <LandingDialogContent
           className={panel}
           style={landingThemeStyle(theme)}
           onCloseAutoFocus={closeFocus}
         >
-          <DialogTitle className="pr-12">{campaign?.heading ?? "My Day"}</DialogTitle>
-          <DialogDescription className="mb-4 pr-8">
+          <DialogTitle data-lp-motion="heading" className="pr-12">
+            {campaign?.heading ?? "My Day"}
+          </DialogTitle>
+          <DialogDescription data-lp-motion="copy" className="mb-4 pr-8">
             {campaign?.description || "Discover our featured products."}
           </DialogDescription>
           {campaign && (
@@ -335,7 +341,7 @@ export function MyDayDialog(props: Omit<Props, "campaign"> & { campaign: PublicM
               onAction={productAction}
             />
           )}
-        </DialogContent>
+        </LandingDialogContent>
       </Dialog>
       <Dialog
         open={Boolean(detail)}
@@ -343,16 +349,21 @@ export function MyDayDialog(props: Omit<Props, "campaign"> & { campaign: PublicM
           if (!value) setDetailKey(undefined);
         }}
       >
-        <DialogContent
+        <LandingDialogContent
           className={panel}
           style={landingThemeStyle(theme)}
           onCloseAutoFocus={closeFocus}
         >
-          <DialogTitle className="pr-12">{detail ? detail.name : "Product details"}</DialogTitle>
-          <DialogDescription>Product details and available options.</DialogDescription>
+          <DialogTitle data-lp-motion="heading" className="pr-12">
+            {detail ? detail.name : "Product details"}
+          </DialogTitle>
+          <DialogDescription data-lp-motion="copy">
+            Product details and available options.
+          </DialogDescription>
           {detail && (
             <div className="mt-4 space-y-4">
               <StoredImage
+                data-lp-motion="media"
                 placeholder="skeleton"
                 src={detail.mediaUrls[0]}
                 alt={detail.name}
@@ -383,7 +394,7 @@ export function MyDayDialog(props: Omit<Props, "campaign"> & { campaign: PublicM
               )}
             </div>
           )}
-        </DialogContent>
+        </LandingDialogContent>
       </Dialog>
     </>
   );

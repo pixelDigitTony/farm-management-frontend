@@ -2,6 +2,12 @@ import { useState } from "react";
 import { ImageUpload } from "@/components/ImageUpload";
 import { StoredImage } from "@/components/StoredImage";
 import pack from "@/lib/landing-page/assets.json";
+import {
+  entranceDuration,
+  type MotionOwner,
+  motionPreset,
+  motionPresets,
+} from "@/lib/landing-page/motion-profiles";
 import { blockRegistry } from "@/lib/landing-page/registry";
 import type {
   BackgroundSettings,
@@ -10,6 +16,7 @@ import type {
   LandingPageSection,
   LandingPageVariant,
   MediaAsset,
+  MotionSettings,
 } from "@/types/landing-page";
 import { CategoryBindingEditor } from "./CategoryBindingEditor";
 import { TypographyInspector } from "./TypographyInspector";
@@ -53,9 +60,6 @@ const options: Record<string, string[]> = {
   panelPlacement: ["OVERLAP", "BELOW"],
   orderPresentation: ["DEFAULT", "INLINE_SUMMARY"],
   cardLayout: ["STANDARD", "COMPACT", "BOUTIQUE"],
-  preset: ["NONE", "REVEAL", "PARALLAX", "IMAGE_REVEAL", "STICKY_STORY"],
-  intensity: ["SUBTLE", "STANDARD"],
-  mobile: ["STATIC", "SUBTLE"],
 };
 export function InspectorField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -89,6 +93,132 @@ export function InspectorSelect({
     </InspectorField>
   );
 }
+const presetLabels = {
+  NONE: "None",
+  REVEAL: "Reveal content",
+  IMAGE_REVEAL: "Reveal images",
+  PARALLAX: "Layered depth",
+  STICKY_STORY: "Scroll through story",
+} satisfies Record<MotionSettings["preset"], string>;
+
+export function MotionInspector({
+  owner,
+  value,
+  onChange,
+}: {
+  owner: MotionOwner;
+  value?: MotionSettings;
+  onChange: (settings?: MotionSettings) => void;
+}) {
+  const preset = motionPreset(owner, value);
+  const settings: MotionSettings = {
+    durationMs: 1600,
+    intensity: "SUBTLE",
+    mobile: "SUBTLE",
+    ...value,
+    preset,
+  };
+  const scrollPreset = preset === "PARALLAX" || preset === "STICKY_STORY";
+  const canControlScroll = owner === "SECTION" || motionPresets(owner).includes("IMAGE_REVEAL");
+  const update = (patch: Partial<MotionSettings>) =>
+    onChange({ ...settings, durationMs: entranceDuration(settings.durationMs), ...patch });
+  return (
+    <fieldset className="lb-inspector-group">
+      <legend>Motion</legend>
+      <InspectorField label="Motion preset">
+        <select
+          value={value ? preset : ""}
+          onChange={(event) =>
+            event.target.value
+              ? update({ preset: event.target.value as MotionSettings["preset"] })
+              : onChange()
+          }
+        >
+          <option value="">Recommended (inherit)</option>
+          {motionPresets(owner).map((option) => (
+            <option key={option} value={option}>
+              {presetLabels[option]}
+            </option>
+          ))}
+        </select>
+      </InspectorField>
+      {preset !== "NONE" && (
+        <>
+          {!scrollPreset && canControlScroll && (
+            <InspectorField label="Playback">
+              <select
+                value={settings.playback ?? "ENTER"}
+                onChange={(event) =>
+                  update({ playback: event.target.value as MotionSettings["playback"] })
+                }
+              >
+                <option value="ENTER">On entry</option>
+                <option value="SCROLL">As you scroll</option>
+              </select>
+            </InspectorField>
+          )}
+          {(scrollPreset || (canControlScroll && settings.playback === "SCROLL")) && (
+            <p className="lb-help">
+              Scroll effects progress over the height of the content and viewport. Other parts still
+              animate on entry.
+            </p>
+          )}
+          <InspectorField label="Entrance duration (seconds)">
+            <input
+              type="number"
+              min={1}
+              max={2}
+              step={0.05}
+              value={entranceDuration(settings.durationMs) / 1000}
+              onChange={(event) => {
+                if (event.target.validity.valid && event.target.value)
+                  update({ durationMs: Math.round(event.target.valueAsNumber * 1000) });
+              }}
+            />
+          </InspectorField>
+          <InspectorSelect
+            label="Travel"
+            value={settings.intensity}
+            values={["SUBTLE", "STANDARD"]}
+            onChange={(intensity) =>
+              update({ intensity: intensity as MotionSettings["intensity"] })
+            }
+          />
+          <InspectorField label="Mobile motion">
+            <select
+              value={settings.mobile}
+              onChange={(event) =>
+                update({ mobile: event.target.value as MotionSettings["mobile"] })
+              }
+            >
+              <option value="SUBTLE">Reduced travel</option>
+              <option value="STATIC">Static</option>
+            </select>
+          </InspectorField>
+          <InspectorField label="Stagger (milliseconds)">
+            <input
+              type="number"
+              min={0}
+              max={150}
+              step={1}
+              value={settings.staggerMs ?? 80}
+              onChange={(event) => {
+                if (event.target.validity.valid && event.target.value)
+                  update({ staggerMs: event.target.valueAsNumber });
+              }}
+            />
+          </InspectorField>
+        </>
+      )}
+      {value && (
+        <button type="button" className="lb-text-button" onClick={() => onChange()}>
+          Reset motion
+        </button>
+      )}
+    </fieldset>
+  );
+}
+
 export function ColorField({
   label,
   value,
@@ -527,7 +657,6 @@ function StructuredFields({
               "sourceId",
               ...(mediaKey ? [mediaKey] : []),
               ...(hasCatalogBinding ? ["catalogRef"] : []),
-              ...(path === "motion" ? ["preset"] : []),
               ...(ctx.v2 && ["CATALOG", "MENU", "TESTIMONIALS"].includes(ctx.blockType)
                 ? ["displayMode"]
                 : []),
@@ -552,13 +681,9 @@ function StructuredFields({
                 <input
                   type="number"
                   value={item}
-                  min={
-                    key === "durationMs" ? 150 : key === "rating" ? 1 : key === "columns" ? 2 : 0
-                  }
-                  max={
-                    key === "durationMs" ? 900 : key === "rating" ? 5 : key === "columns" ? 4 : 99
-                  }
-                  step={key === "durationMs" ? 50 : key === "rating" ? 0.5 : 1}
+                  min={key === "rating" ? 1 : key === "columns" ? 2 : 0}
+                  max={key === "rating" ? 5 : key === "columns" ? 4 : 99}
+                  step={key === "rating" ? 0.5 : 1}
                   onChange={(e) => change(key, Number(e.target.value))}
                 />
               </InspectorField>
@@ -1097,49 +1222,11 @@ export function BlockInspector({
       {tab === "Motion" && (
         <>
           <p className="lb-help">Motion is paused while editing. Use Preview to play it.</p>
-          {draft.schemaVersion === 2 && blockRegistry[block.type].motion && (
-            <>
-              <InspectorSelect
-                label="Motion preset"
-                value={block.motion?.preset ?? "NONE"}
-                values={[
-                  "NONE",
-                  "REVEAL",
-                  "IMAGE_REVEAL",
-                  ...(block.type === "HERO" ? ["PARALLAX"] : []),
-                  ...(block.type === "MEDIA_STORY" ? ["STICKY_STORY"] : []),
-                ]}
-                onChange={(v) =>
-                  onChange({
-                    ...block,
-                    motion: {
-                      preset: v as NonNullable<LandingPageComponent["motion"]>["preset"],
-                      intensity: block.motion?.intensity ?? "SUBTLE",
-                      durationMs: block.motion?.durationMs ?? 450,
-                      mobile: block.motion?.mobile ?? "STATIC",
-                    },
-                  })
-                }
-              />
-              {block.motion && (
-                <StructuredFields
-                  value={block.motion}
-                  path="motion"
-                  ctx={ctx}
-                  onChange={(motion) =>
-                    onChange({ ...block, motion: motion as LandingPageComponent["motion"] })
-                  }
-                />
-              )}
-              <button
-                type="button"
-                className="lb-text-button"
-                onClick={() => onChange({ ...block, motion: undefined })}
-              >
-                Reset motion
-              </button>
-            </>
-          )}
+          <MotionInspector
+            owner={block.type}
+            value={block.motion}
+            onChange={(motion) => onChange({ ...block, motion })}
+          />
         </>
       )}
     </div>

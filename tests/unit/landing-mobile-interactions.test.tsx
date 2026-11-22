@@ -26,8 +26,9 @@ vi.mock("@/components/landing-page/Background", () => ({
     return null;
   },
 }));
-vi.mock("@/components/landing-page/motion/LandingMotion", () => ({
-  useLandingMotion: () => ({ mode: "PUBLIC", off: true, small: true }),
+vi.mock("@/components/landing-page/motion/LandingMotion", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/landing-page/motion/LandingMotion")>()),
+  useLandingMotion: () => ({ mode: "PUBLIC", off: true, small: true, preset: "REVEAL" }),
   DepthPlane: ({ children }: { children: React.ReactNode }) => children,
   MotionBlock: ({ children }: { children: React.ReactNode }) => children,
   LandingMotionProvider: ({ children }: { children: React.ReactNode }) => children,

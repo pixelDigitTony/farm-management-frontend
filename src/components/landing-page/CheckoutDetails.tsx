@@ -106,10 +106,10 @@ export function CheckoutDetails({
   const fieldError = (field: string) => (invalid.startsWith(`${field}:`) ? messageId : undefined);
   return (
     <form ref={form} className="lp-checkout-form mt-5 space-y-4" onSubmit={submit}>
-      <h3 ref={heading} tabIndex={-1} className="text-lg font-semibold">
+      <h3 data-lp-motion="heading" ref={heading} tabIndex={-1} className="text-lg font-semibold">
         Customer details
       </h3>
-      <fieldset disabled={pending} className="min-w-0 space-y-4">
+      <fieldset data-lp-motion="copy" disabled={pending} className="min-w-0 space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="min-w-0" htmlFor={messageId + "-firstName"}>
             First name
@@ -249,7 +249,7 @@ export function CheckoutDetails({
           />
         </label>
       </fieldset>
-      <div className="lp-checkout-total rounded-xl p-4 text-sm">
+      <div data-lp-motion="copy" className="lp-checkout-total rounded-xl p-4 text-sm">
         <div className="flex justify-between gap-2">
           <span>Subtotal</span>
           <span>{formatPeso(subtotal)}</span>
@@ -279,7 +279,7 @@ export function CheckoutDetails({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className="flex flex-wrap gap-3">
+      <div data-lp-motion="action" className="flex flex-wrap gap-3">
         <Button type="button" variant="outline" disabled={pending} onClick={onBack}>
           Back to cart
         </Button>

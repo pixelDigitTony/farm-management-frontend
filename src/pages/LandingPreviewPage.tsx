@@ -8,7 +8,9 @@ import {
 import { CheckoutPayment, emptyPayment } from "@/components/landing-page/CheckoutPayment";
 import type { PreviewPayload } from "@/components/landing-page/editor/PreviewFrame";
 import { LandingPageRenderer } from "@/components/landing-page/LandingPageRenderer";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { LandingDialogContent } from "@/components/landing-page/motion/LandingDialogContent";
+import { LandingMotionProvider } from "@/components/landing-page/motion/LandingMotion";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { effectivePrice } from "@/lib/catalog-discounts";
 import { type CartAddResult, getCartAddResult } from "@/lib/landing-page/cart-add";
 import { landingPageVariantUpdateSchema } from "@/lib/landing-page/schema";
@@ -108,6 +110,9 @@ export function LandingPreviewPage() {
     setCustomer(emptyCustomer);
     setPayment(emptyPayment);
   }, [payload?.draft._id, setCartNow]);
+  useEffect(() => {
+    if (payload?.motionReplay) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [payload?.motionReplay]);
   if (!payload) return <p className="p-8 text-sm text-stone-500">Preparing your preview…</p>;
   function add(
     item: LandingCatalogItem,
@@ -162,7 +167,7 @@ export function LandingPreviewPage() {
   const proofRequired = Boolean(payload.checkoutPolicy?.requirePaymentProof && orderingEnabled);
   const summary = (
     <div>
-      <h3>Preview cart</h3>
+      <h3 data-lp-motion="heading">Preview cart</h3>
       <p className="text-sm">Orders are disabled in preview.</p>
       {cart.map((i) => (
         <p key={i.key}>
@@ -175,155 +180,168 @@ export function LandingPreviewPage() {
     </div>
   );
   return (
-    <section
-      ref={preview}
-      aria-label="Storefront preview"
-      tabIndex={-1}
-      onClickCapture={(event) => {
-        const link = (event.target as HTMLElement).closest("a");
-        const block = (event.target as HTMLElement).closest<HTMLElement>("[data-block-id]");
-        if (payload.mode === "EDIT" && block) {
-          event.preventDefault();
-          event.stopPropagation();
-          const section = payload.draft.sections.find((s) =>
-            s.components.some((c) => c.id === block.dataset.blockId),
-          );
-          window.parent.postMessage(
-            { type: "LP_SELECT", nonce, id: block.dataset.blockId, sectionId: section?.id },
-            location.origin,
-          );
-          return;
-        }
-        if (link && payload.mode === "PREVIEW" && !link.getAttribute("href")?.startsWith("#")) {
-          event.preventDefault();
-          window.open(link.href, "_blank", "noopener,noreferrer");
-        }
-      }}
+    <LandingMotionProvider
+      mode={payload.mode}
+      level={payload.motionOff ? "OFF" : payload.draft.theme.motionLevel}
+      style={payload.draft.theme.motionStyle}
+      replay={payload.motionReplay}
     >
-      <LandingPageRenderer
-        {...payload.draft}
-        theme={
-          payload.motionOff ? { ...payload.draft.theme, motionLevel: "OFF" } : payload.draft.theme
-        }
-        catalogItems={payload.catalogItems}
-        menuItems={payload.menuItems}
-        mode={payload.mode}
-        selectedId={payload.selectedId}
-        onSelect={(id, sectionId) =>
-          window.parent.postMessage({ type: "LP_SELECT", nonce, id, sectionId }, location.origin)
-        }
-        cartCount={count}
-        onOpenCart={openCart}
-        onAddToCart={orderingEnabled ? add : undefined}
-        inlineOrder={summary}
-      />
-      <Dialog
-        open={open && orderingEnabled}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setCheckoutStep("cart");
+      <section
+        ref={preview}
+        aria-label="Storefront preview"
+        tabIndex={-1}
+        onClickCapture={(event) => {
+          const link = (event.target as HTMLElement).closest("a");
+          const block = (event.target as HTMLElement).closest<HTMLElement>("[data-block-id]");
+          if (payload.mode === "EDIT" && block) {
+            event.preventDefault();
+            event.stopPropagation();
+            const section = payload.draft.sections.find((s) =>
+              s.components.some((c) => c.id === block.dataset.blockId),
+            );
+            window.parent.postMessage(
+              { type: "LP_SELECT", nonce, id: block.dataset.blockId, sectionId: section?.id },
+              location.origin,
+            );
+            return;
+          }
+          if (link && payload.mode === "PREVIEW" && !link.getAttribute("href")?.startsWith("#")) {
+            event.preventDefault();
+            window.open(link.href, "_blank", "noopener,noreferrer");
+          }
         }}
       >
-        <DialogContent
-          className={`${STOREFRONT_PORTAL_CLASS} lp-commerce-panel`}
-          style={landingThemeStyle(payload.draft.theme)}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            restoreStorefrontFocus(opener.current, preview.current);
+        <LandingPageRenderer
+          key={payload.draft._id}
+          {...payload.draft}
+          theme={
+            payload.motionOff ? { ...payload.draft.theme, motionLevel: "OFF" } : payload.draft.theme
+          }
+          catalogItems={payload.catalogItems}
+          menuItems={payload.menuItems}
+          mode={payload.mode}
+          motionReplay={payload.motionReplay}
+          selectedId={payload.selectedId}
+          onSelect={(id, sectionId) =>
+            window.parent.postMessage({ type: "LP_SELECT", nonce, id, sectionId }, location.origin)
+          }
+          cartCount={count}
+          onOpenCart={openCart}
+          onAddToCart={orderingEnabled ? add : undefined}
+          inlineOrder={summary}
+        />
+        <Dialog
+          open={open && orderingEnabled}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) setCheckoutStep("cart");
           }}
         >
-          <DialogTitle>
-            {checkoutStep === "cart" ? "Preview cart" : "Checkout simulation"}
-          </DialogTitle>
-          <DialogDescription>
-            This is a temporary preview. Orders cannot be submitted.
-          </DialogDescription>
-          {checkoutStep === "details" && (
-            <CheckoutDetails
-              preview
-              focus
-              subtotal={subtotal}
-              theme={payload.draft.theme}
-              settings={payload.draft.commerce}
-              value={customer}
-              onChange={setCustomer}
-              pending={false}
-              blocked={false}
-              proofRequired={proofRequired}
-              emailRequired={payload.checkoutPolicy?.requireCustomerEmail === true}
-              onBack={() => setCheckoutStep("cart")}
-              onContinue={(fulfillment) => {
-                setCustomer({ ...customer, fulfillment });
-                setCheckoutStep(proofRequired ? "payment" : "finished");
-              }}
-            />
-          )}
-          {checkoutStep === "payment" && proofRequired && (
-            <CheckoutPayment
-              preview
-              methods={(payload.checkoutPolicy?.methods ?? []).map((method) => ({
-                method,
-                accountName: "Sample Store",
-                accountNumber: "0000 0000",
-                bankName: method === "BANK_TRANSFER" ? "Sample Bank" : "",
-                branch: "",
-                instructions: "",
-              }))}
-              total={(
-                subtotal +
-                (customer.fulfillment === "DELIVERY" ? payload.draft.commerce.deliveryFee : 0)
-              ).toFixed(2)}
-              customer={checkoutName(customer)}
-              fulfillment={customer.fulfillment === "DELIVERY" ? "Delivery" : "Pickup"}
-              value={payment}
-              onChange={setPayment}
-              onFile={() => {}}
-              onRetry={() => {}}
-              busy={false}
-              uploading={false}
-              blocked={false}
-              onBack={() => setCheckoutStep("details")}
-              onSubmit={() => setCheckoutStep("finished")}
-            />
-          )}
-          {checkoutStep === "finished" && <p role="status">Checkout simulation complete.</p>}
-          {checkoutStep === "cart" && (
-            <div className="mt-4 space-y-4">
-              {cart.length ? (
-                cart.map((i) => (
-                  <div key={i.key}>
-                    <p>
-                      {i.name} × {i.quantity}
-                    </p>
-                    <p>{formatPeso(i.price * i.quantity)}</p>
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() =>
-                        setCartNow(cartRef.current.filter((line) => line.key !== i.key))
-                      }
-                    >
-                      Remove {i.name}
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <p>Your preview cart is empty.</p>
-              )}
-              <strong>Total: {formatPeso(subtotal)}</strong>
-              {count > 0 && (
-                <button
-                  type="button"
-                  className="lp-action block"
-                  onClick={() => setCheckoutStep("details")}
-                >
-                  Preview checkout
-                </button>
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </section>
+          <LandingDialogContent
+            className={`${STOREFRONT_PORTAL_CLASS} lp-commerce-panel`}
+            style={landingThemeStyle(payload.draft.theme)}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              restoreStorefrontFocus(opener.current, preview.current);
+            }}
+          >
+            <DialogTitle data-lp-motion="heading">
+              {checkoutStep === "cart" ? "Preview cart" : "Checkout simulation"}
+            </DialogTitle>
+            <DialogDescription data-lp-motion="copy">
+              This is a temporary preview. Orders cannot be submitted.
+            </DialogDescription>
+            {checkoutStep === "details" && (
+              <CheckoutDetails
+                preview
+                focus
+                subtotal={subtotal}
+                theme={payload.draft.theme}
+                settings={payload.draft.commerce}
+                value={customer}
+                onChange={setCustomer}
+                pending={false}
+                blocked={false}
+                proofRequired={proofRequired}
+                emailRequired={payload.checkoutPolicy?.requireCustomerEmail === true}
+                onBack={() => setCheckoutStep("cart")}
+                onContinue={(fulfillment) => {
+                  setCustomer({ ...customer, fulfillment });
+                  setCheckoutStep(proofRequired ? "payment" : "finished");
+                }}
+              />
+            )}
+            {checkoutStep === "payment" && proofRequired && (
+              <CheckoutPayment
+                preview
+                methods={(payload.checkoutPolicy?.methods ?? []).map((method) => ({
+                  method,
+                  accountName: "Sample Store",
+                  accountNumber: "0000 0000",
+                  bankName: method === "BANK_TRANSFER" ? "Sample Bank" : "",
+                  branch: "",
+                  instructions: "",
+                }))}
+                total={(
+                  subtotal +
+                  (customer.fulfillment === "DELIVERY" ? payload.draft.commerce.deliveryFee : 0)
+                ).toFixed(2)}
+                customer={checkoutName(customer)}
+                fulfillment={customer.fulfillment === "DELIVERY" ? "Delivery" : "Pickup"}
+                value={payment}
+                onChange={setPayment}
+                onFile={() => {}}
+                onRetry={() => {}}
+                busy={false}
+                uploading={false}
+                blocked={false}
+                onBack={() => setCheckoutStep("details")}
+                onSubmit={() => setCheckoutStep("finished")}
+              />
+            )}
+            {checkoutStep === "finished" && (
+              <p data-lp-motion="status" role="status">
+                Checkout simulation complete.
+              </p>
+            )}
+            {checkoutStep === "cart" && (
+              <div className="mt-4 space-y-4">
+                {cart.length ? (
+                  cart.map((i) => (
+                    <div key={i.key} data-lp-motion="card">
+                      <p>
+                        {i.name} × {i.quantity}
+                      </p>
+                      <p>{formatPeso(i.price * i.quantity)}</p>
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() =>
+                          setCartNow(cartRef.current.filter((line) => line.key !== i.key))
+                        }
+                      >
+                        Remove {i.name}
+                      </button>
+                    </div>
+                  ))
+                ) : (
+                  <p>Your preview cart is empty.</p>
+                )}
+                <strong>Total: {formatPeso(subtotal)}</strong>
+                {count > 0 && (
+                  <button
+                    type="button"
+                    className="lp-action block"
+                    onClick={() => setCheckoutStep("details")}
+                  >
+                    Preview checkout
+                  </button>
+                )}
+              </div>
+            )}
+          </LandingDialogContent>
+        </Dialog>
+      </section>
+    </LandingMotionProvider>
   );
 }

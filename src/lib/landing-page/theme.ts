@@ -40,7 +40,10 @@ export function landingThemeStyle(theme: LandingPageTheme): LandingThemeStyle {
     "--lp-accent": theme.accentColor ?? theme.primaryColor,
     "--lp-muted": theme.mutedTextColor ?? theme.textColor,
     "--lp-border": theme.borderColor ?? `${theme.primaryColor}30`,
-    "--lp-display": fonts[theme.displayFont ?? "LEGACY"],
+    "--lp-display":
+      theme.motionStyle === "BOUTIQUE_LOOKBOOK" && theme.displayFont === "DISPLAY_CONDENSED"
+        ? '"Landing Oswald", Impact, sans-serif'
+        : fonts[theme.displayFont ?? "LEGACY"],
     "--lp-body":
       theme.bodyFont === "SYSTEM" ? "system-ui, sans-serif" : "var(--font-sans), sans-serif",
     "--lp-max": `${theme.contentMaxWidth ?? 1280}px`,

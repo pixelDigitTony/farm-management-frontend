@@ -112,11 +112,15 @@ await context.route("**/*", async (route) => {
         emailVerified: true,
         isHighestRole: true,
         businessName: "Demo merchant",
+        permissions: ["landing-page:view", "landing-page:edit"],
       },
     });
   if (path.endsWith("/landing-page/templates"))
     return send({ templates: landingTemplates, schemaVersion: 2 });
-  if (path.endsWith("/landing-page") && request.method() === "GET")
+  if (path.endsWith("/landing-page/pages") && request.method() === "GET")
+    return send({ items: [pageRecord] });
+  if (path.endsWith("/landing-page/saved-templates")) return send({ items: [] });
+  if (path.endsWith("/landing-page/pages/page") && request.method() === "GET")
     return send({
       page: pageRecord,
       variants,
@@ -134,7 +138,8 @@ await context.route("**/*", async (route) => {
       menuItems: [],
       serverTime: new Date().toISOString(),
     });
-  const match = /\/landing-page\/variants\/(variant\d+)(\/reset|\/publish)?$/.exec(path);
+  const match =
+    /\/landing-page\/(?:pages\/page\/)?variants\/(variant\d+)(\/reset|\/publish)?$/.exec(path);
   if (match) {
     const i = variants.findIndex((v) => v._id === match[1]);
     if (i < 0) return send({ message: "Not found" }, 404);
@@ -180,7 +185,7 @@ await context.route("**/*", async (route) => {
       return send(variants[i]);
     }
   }
-  if (path.endsWith("/landing-page/variants") && request.method() === "POST") {
+  if (path.endsWith("/landing-page/pages/page/variants") && request.method() === "POST") {
     const input = request.postDataJSON();
     const created = {
       _id: `variant${variants.length}`,
@@ -216,7 +221,7 @@ const results = {
   scope: "Real rendered application against isolated API fixtures; no production changes",
 };
 try {
-  await page.goto(`${url}/landing-page`);
+  await page.goto(`${url}/landing-page?page=page`);
   await page.locator("iframe").waitFor();
   const frame = page.frameLocator("iframe");
   await frame.locator("h1").waitFor();
@@ -345,26 +350,18 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   }
   await page.screenshot({ path: `${output}/editor-mobile.png` });
-  await page.getByRole("button", { name: "Sections & templates", exact: true }).click();
-  for (const box of await page
-    .locator(".lb-left .lb-tree-actions button:visible")
-    .evaluateAll((buttons) =>
-      buttons.map((button) => {
-        const r = button.getBoundingClientRect();
-        return { width: r.width, height: r.height };
-      }),
-    ))
+  await page.getByRole("button", { name: "Sections", exact: true }).click();
+  for (const box of await page.locator(".lb-tree-actions button:visible").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const r = button.getBoundingClientRect();
+      return { width: r.width, height: r.height };
+    }),
+  ))
     assert.ok(box.width >= 44 && box.height >= 44);
   await page.getByRole("button", { name: /^Hero ·/ }).click();
-  assert.equal(await page.locator(".lb-panel-open").count(), 1);
-  assert.ok(await page.locator("#landing-inspector").isVisible());
+  await page.getByRole("dialog").getByRole("heading", { name: "Hero" }).waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await page.locator(".lb-panel-open").count(), 0);
-  assert.ok(
-    await page
-      .getByRole("button", { name: "Inspector", exact: true })
-      .evaluate((button) => button === document.activeElement),
-  );
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   results.mobilePanelsAndTargets = true;
   results.editorResponsive = true;
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -479,19 +476,25 @@ try {
     );
   results.storedMediaAndStackedFallback = true;
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  published = structuredClone(variants[3]);
+  published = structuredClone(
+    variants.find((variant) => variant.template.id === "everyday-boutique"),
+  );
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${url}/site/demo-store`);
-  const firstProduct = page.locator('.lp-product').first();
-  assert.equal(await firstProduct.getByRole('button').count(), 1);
+  const firstProduct = page.locator(".lp-product").first();
+  await firstProduct.waitFor();
+  assert.equal(await firstProduct.getByRole("button").count(), 1);
   await firstProduct.getByRole("button", { name: "Add to cart", exact: true }).click();
   await page.getByRole("dialog").getByText("Your cart", { exact: true }).waitFor();
   assert.equal(orders, 0);
   await page.keyboard.press("Escape");
   results.singleProductAction = true;
   await page.evaluate(() => localStorage.removeItem("miss-v-cart:demo-store"));
-  published = structuredClone(variants[4]);
+  published = structuredClone(
+    variants.find((variant) => variant.template.id === "farm-and-market"),
+  );
   published.commerce.deliveryFee = 20;
+  published.commerce.fulfillmentMethods = ["PICKUP", "DELIVERY"];
   await page.goto(`${url}/site/demo-store`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();

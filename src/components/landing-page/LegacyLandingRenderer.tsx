@@ -13,6 +13,7 @@ import type {
   LandingPageSection,
   LandingPageTheme,
 } from "@/types/landing-page";
+import { MotionBlock, MotionSection } from "./motion/LandingMotion";
 
 type LandingPageRendererProps = {
   theme: LandingPageTheme;
@@ -61,6 +62,7 @@ function ActionLink({
   if (!href || !children) return null;
   return (
     <a
+      data-lp-motion="action"
       href={href}
       className="inline-flex items-center justify-center px-5 py-3 text-sm font-bold transition hover:-translate-y-0.5"
       style={{
@@ -93,6 +95,7 @@ function Media({ url, title, className = "" }: { url: string; title: string; cla
     );
   return (
     <StoredImage
+      data-lp-motion="media"
       placeholder="skeleton"
       src={url}
       alt={title}
@@ -320,11 +323,11 @@ function CatalogSection({
       className={inSection ? "" : "px-6 py-12 sm:px-10"}
     >
       <div className="mx-auto max-w-6xl">
-        <h2 style={textStyles.heading} className="text-3xl font-bold">
+        <h2 data-lp-motion="heading" style={textStyles.heading} className="text-3xl font-bold">
           {component.content.heading}
         </h2>
         {component.content.body && (
-          <p style={textStyles.body} className="mt-3 max-w-2xl opacity-70">
+          <p data-lp-motion="copy" style={textStyles.body} className="mt-3 max-w-2xl opacity-70">
             {component.content.body}
           </p>
         )}
@@ -418,7 +421,11 @@ function CatalogSection({
             )}
             {visibleGroups.map(([key, group]) => (
               <section key={key} aria-label={group.name} className="mt-6 min-w-0">
-                <h3 style={textStyles.heading} className="text-xl font-bold">
+                <h3
+                  data-lp-motion="heading"
+                  style={textStyles.heading}
+                  className="text-xl font-bold"
+                >
                   {group.name}
                 </h3>
                 <CatalogItemsLayout
@@ -442,6 +449,7 @@ function CatalogSection({
                     )[0];
                     return (
                       <article
+                        data-lp-motion="card"
                         key={item.key}
                         className="min-w-0 snap-start overflow-hidden border shadow-sm"
                         style={{
@@ -462,7 +470,11 @@ function CatalogSection({
                           >
                             {item.category || item.productType.replaceAll("_", " ")}
                           </p>
-                          <h3 style={textStyles.heading} className="mt-1 text-lg font-bold">
+                          <h3
+                            data-lp-motion="heading"
+                            style={textStyles.heading}
+                            className="mt-1 text-lg font-bold"
+                          >
                             {item.name}
                           </h3>
                           {item.description && (
@@ -571,13 +583,18 @@ export function LandingPageComponentView({
             </p>
           )}
           <h1
+            data-lp-motion="heading"
             style={textStyles.heading}
             className="mt-4 text-4xl font-bold leading-tight sm:text-5xl"
           >
             {component.content.title}
           </h1>
           {component.content.body && (
-            <p style={textStyles.body} className="mt-5 text-lg leading-relaxed opacity-70">
+            <p
+              data-lp-motion="copy"
+              style={textStyles.body}
+              className="mt-5 text-lg leading-relaxed opacity-70"
+            >
               {component.content.body}
             </p>
           )}
@@ -628,10 +645,14 @@ export function LandingPageComponentView({
         className={`${inSection ? "" : "px-6 py-12 sm:px-10"} ${component.content.alignment === "CENTER" ? "text-center" : ""}`}
       >
         <div className="mx-auto max-w-4xl">
-          <h2 style={textStyles.heading} className="text-3xl font-bold">
+          <h2 data-lp-motion="heading" style={textStyles.heading} className="text-3xl font-bold">
             {component.content.heading}
           </h2>
-          <p style={textStyles.body} className="mt-4 whitespace-pre-line leading-7 opacity-75">
+          <p
+            data-lp-motion="copy"
+            style={textStyles.body}
+            className="mt-4 whitespace-pre-line leading-7 opacity-75"
+          >
             {component.content.body}
           </p>
         </div>
@@ -663,7 +684,7 @@ export function LandingPageComponentView({
     return (
       <section className={inSection ? "" : "px-6 py-12 sm:px-10"}>
         <div className="mx-auto max-w-6xl">
-          <h2 style={textStyles.heading} className="text-3xl font-bold">
+          <h2 data-lp-motion="heading" style={textStyles.heading} className="text-3xl font-bold">
             {component.content.heading}
           </h2>
           {component.content.mediaUrls.length ? (
@@ -711,21 +732,25 @@ export function LandingPageComponentView({
             >
               Get in touch
             </p>
-            <h2 style={textStyles.heading} className="mt-2 text-3xl font-bold">
+            <h2
+              data-lp-motion="heading"
+              style={textStyles.heading}
+              className="mt-2 text-3xl font-bold"
+            >
               {component.content.heading}
             </h2>
-            <p style={textStyles.body} className="mt-4 opacity-70">
+            <p data-lp-motion="copy" style={textStyles.body} className="mt-4 opacity-70">
               {component.content.body}
             </p>
           </div>
           <div className="space-y-3 text-sm">
             {component.content.address && (
-              <p style={textStyles.body}>
+              <p data-lp-motion="copy" style={textStyles.body}>
                 <strong style={textStyles.body}>Address:</strong> {component.content.address}
               </p>
             )}
             {component.content.phone && (
-              <p style={textStyles.body}>
+              <p data-lp-motion="copy" style={textStyles.body}>
                 <strong style={textStyles.body}>Phone:</strong>{" "}
                 <a style={textStyles.body} href={`tel:${component.content.phone}`}>
                   {component.content.phone}
@@ -733,7 +758,7 @@ export function LandingPageComponentView({
               </p>
             )}
             {component.content.email && (
-              <p style={textStyles.body}>
+              <p data-lp-motion="copy" style={textStyles.body}>
                 <strong style={textStyles.body}>Email:</strong>{" "}
                 <a style={textStyles.body} href={`mailto:${component.content.email}`}>
                   {component.content.email}
@@ -741,7 +766,7 @@ export function LandingPageComponentView({
               </p>
             )}
             {component.content.hours && (
-              <p style={textStyles.body} className="whitespace-pre-line">
+              <p data-lp-motion="copy" style={textStyles.body} className="whitespace-pre-line">
                 <strong style={textStyles.body}>Hours:</strong> {component.content.hours}
               </p>
             )}
@@ -791,10 +816,14 @@ export function LandingPageComponentView({
         className="mx-auto max-w-4xl rounded-3xl px-8 py-12 text-white"
         style={{ background: theme.primaryColor }}
       >
-        <h2 style={textStyles.heading} className="text-3xl font-bold">
+        <h2 data-lp-motion="heading" style={textStyles.heading} className="text-3xl font-bold">
           {component.content.heading}
         </h2>
-        <p style={textStyles.body} className="mx-auto mt-3 max-w-2xl opacity-85">
+        <p
+          data-lp-motion="copy"
+          style={textStyles.body}
+          className="mx-auto mt-3 max-w-2xl opacity-85"
+        >
           {component.content.body}
         </p>
         <div className="mt-6">
@@ -827,7 +856,7 @@ export function LandingPageRenderer({
   );
   return (
     <div
-      className={`min-h-full overflow-hidden ${theme.fontStyle === "CLASSIC" ? "font-display" : "font-sans"}`}
+      className={`min-h-full overflow-hidden ${theme.fontStyle === "CLASSIC" ? "font-display" : "font-sans"} ${theme.motionLevel === "OFF" ? "lp-motion-off" : ""}`}
       style={{
         background: theme.backgroundColor,
         color: theme.textColor,
@@ -862,6 +891,7 @@ export function LandingPageRenderer({
           <section
             key={section.id}
             id={section.id}
+            data-lp-motion-section=""
             aria-label={section.name}
             tabIndex={section.maxHeight ? 0 : undefined}
             style={{
@@ -870,34 +900,45 @@ export function LandingPageRenderer({
               color: section.textColor || "inherit",
             }}
           >
-            <div className={`${widthClass} ${paddingClass}`}>
-              <div className={`grid grid-cols-12 ${gapClass}`}>
-                {components.map((component) => (
-                  <div
-                    key={component.id}
-                    data-block-id={component.id}
-                    className={`min-w-0 ${
-                      component.width === "FULL"
-                        ? "col-span-12"
-                        : component.width === "TWO_THIRDS"
-                          ? "col-span-12 md:col-span-8"
-                          : component.width === "HALF"
-                            ? "col-span-12 md:col-span-6"
-                            : "col-span-12 md:col-span-4"
-                    }`}
-                  >
-                    <LandingPageComponentView
-                      component={component}
-                      menuItems={menuItems}
-                      catalogItems={catalogItems}
-                      onAddToCart={onAddToCart}
-                      theme={theme}
-                      inSection
-                    />
-                  </div>
-                ))}
+            <MotionSection settings={section.motion}>
+              {section.anchor && section.anchor !== section.id && <span id={section.anchor} />}
+              <div className={`${widthClass} ${paddingClass}`}>
+                <MotionBlock cue identity={`section:${section.id}`} />
+                <div className={`grid grid-cols-12 ${gapClass}`}>
+                  {components.map((component) => (
+                    <div
+                      key={component.id}
+                      data-block-id={component.id}
+                      data-lp-block-type={component.type}
+                      className={`min-w-0 ${
+                        component.width === "FULL"
+                          ? "col-span-12"
+                          : component.width === "TWO_THIRDS"
+                            ? "col-span-12 md:col-span-8"
+                            : component.width === "HALF"
+                              ? "col-span-12 md:col-span-6"
+                              : "col-span-12 md:col-span-4"
+                      }`}
+                    >
+                      <MotionBlock
+                        settings={component.motion}
+                        owner={component.type}
+                        identity={component.id}
+                      >
+                        <LandingPageComponentView
+                          component={component}
+                          menuItems={menuItems}
+                          catalogItems={catalogItems}
+                          onAddToCart={onAddToCart}
+                          theme={theme}
+                          inSection
+                        />
+                      </MotionBlock>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            </MotionSection>
           </section>
         );
       })}

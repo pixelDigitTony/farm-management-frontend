@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { api } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { getPublicSiteUrl } from "@/lib/public-site";
@@ -56,20 +56,48 @@ export function LandingWorkspaceControls({
   const [slug, setSlug] = useState("");
   const [available, setAvailable] = useState(false);
   const [destination, setDestination] = useState("");
+  const [overwrite, setOverwrite] = useState(false);
   const [startingTemplate, setStartingTemplate] = useState("farm-and-market");
   const [error, setError] = useState("");
+  const overwriteChoice = useRef<HTMLInputElement>(null);
   const operationKey = useRef(crypto.randomUUID());
   const submission = useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const templates = saved.data?.items ?? [];
+  const linkedTemplateId = draft?.sourceSavedTemplateId;
+  const target = templates.find((template) => template._id === destination);
+  const updatesLinkedTemplate = Boolean(target && target._id === linkedTemplateId);
+  const templateAction = updatesLinkedTemplate ? "Update" : "Overwrite";
+  const normalizedName = name.trim().normalize("NFKC").toLowerCase();
+  const matchingTemplate =
+    dialog === "save" && !overwrite && normalizedName
+      ? templates.find(
+          (template) => template.name.normalize("NFKC").toLowerCase() === normalizedName,
+        )
+      : undefined;
+  const saveUnavailable =
+    saved.isLoading || saved.isError || (overwrite ? !target : Boolean(matchingTemplate));
   const open = (kind: NonNullable<typeof dialog>) => {
     operationKey.current = crypto.randomUUID();
     setError("");
     setName(kind === "clone" ? `${page?.name ?? page?.siteTitle ?? "Page"} copy` : "");
     setSlug("");
     setAvailable(false);
-    setDestination(kind === "save" ? (draft?.sourceSavedTemplateId ?? "") : "");
+    setOverwrite(kind === "save" && Boolean(linkedTemplateId));
+    setDestination(kind === "save" ? (linkedTemplateId ?? "") : "");
     setDialog(kind);
   };
+  function chooseDestination(id: string) {
+    setDestination(id);
+    if (dialog === "library")
+      setName(templates.find((template) => template._id === id)?.name ?? "");
+    setError("");
+    operationKey.current = crypto.randomUUID();
+  }
+  function changeSaveMode(overwrite: boolean, id = "") {
+    setOverwrite(overwrite);
+    chooseDestination(id);
+  }
   async function execute(task: () => Promise<void>) {
     if (submission.current) return;
     submission.current = true;
@@ -81,6 +109,9 @@ export function LandingWorkspaceControls({
         setDialog(undefined);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "This action failed");
+        if (cause instanceof ApiError && cause.code === "TEMPLATE_NAME_TAKEN") {
+          void saved.refetch();
+        }
         throw cause;
       }
     });
@@ -89,6 +120,7 @@ export function LandingWorkspaceControls({
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (dialog === "save" && saveUnavailable) return;
     await execute(async () => {
       const current = latestDraft();
       if (dialog === "create" || dialog === "clone") {
@@ -120,13 +152,10 @@ export function LandingWorkspaceControls({
         onSwitchPage(result.page._id);
       } else if (dialog === "save") {
         if (!current) throw new Error("Open a draft first");
-        const target = saved.data?.items.find((t) => t._id === destination);
         const template = await api<SavedTemplate>(
-          destination
-            ? `/landing-page/saved-templates/${destination}`
-            : "/landing-page/saved-templates",
+          target ? `/landing-page/saved-templates/${target._id}` : "/landing-page/saved-templates",
           {
-            method: destination ? "PUT" : "POST",
+            method: target ? "PUT" : "POST",
             headers: { "Idempotency-Key": operationKey.current },
             body: JSON.stringify({
               sourceVariantId: current._id,
@@ -139,11 +168,10 @@ export function LandingWorkspaceControls({
         await client.invalidateQueries({ queryKey: ["landing-saved-templates"] });
       } else if (dialog === "library") {
         if (!page) throw new Error("Open a landing page first");
-        const selected = saved.data?.items.find((t) => t._id === destination);
-        if (!selected) throw new Error("Choose a saved template");
+        if (!target) throw new Error("Choose a saved template");
         const created = await api<LandingPageVariantPayload>(
           `/landing-page/pages/${page._id}/variants`,
-          { method: "POST", body: JSON.stringify({ name, savedTemplateId: selected._id }) },
+          { method: "POST", body: JSON.stringify({ name, savedTemplateId: target._id }) },
         );
         onSelectDraft(normalizeLandingPageVariant(created));
         await refresh();
@@ -241,9 +269,7 @@ export function LandingWorkspaceControls({
         <DialogContent className="max-w-xl">
           <DialogTitle>
             {dialog === "save"
-              ? destination
-                ? `Update “${saved.data?.items.find((t) => t._id === destination)?.name ?? "saved template"}”?`
-                : "Save as new template"
+              ? "Save template"
               : dialog === "library"
                 ? "My templates"
                 : dialog === "archive"
@@ -254,7 +280,7 @@ export function LandingWorkspaceControls({
           </DialogTitle>
           <DialogDescription>
             {dialog === "save"
-              ? "Replace a saved template with the current draft, or save a new one. Future uses get the updated design. Existing drafts and published pages keep their current content."
+              ? "Save the current draft to your business’s template library."
               : dialog === "archive"
                 ? "This page will be unpublished and archived. Its address stays reserved, and existing order records remain available."
                 : dialog === "clone"
@@ -265,25 +291,53 @@ export function LandingWorkspaceControls({
           </DialogDescription>
           <form onSubmit={submit} className="mt-4 space-y-4">
             <fieldset disabled={locked} className="space-y-4">
-              {(dialog === "save" || dialog === "library") && (
+              {dialog === "save" && (
+                <fieldset>
+                  <legend className="mb-1 text-sm font-medium">Save destination</legend>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="template-save-mode"
+                      checked={!overwrite}
+                      onChange={() => changeSaveMode(false)}
+                    />
+                    Save as new template
+                  </label>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      ref={overwriteChoice}
+                      type="radio"
+                      name="template-save-mode"
+                      checked={overwrite}
+                      onChange={() => changeSaveMode(true)}
+                    />
+                    Overwrite existing template
+                  </label>
+                </fieldset>
+              )}
+              {((dialog === "save" && overwrite) || dialog === "library") && (
                 <label className="lb-field">
-                  <span>{dialog === "save" ? "Save destination" : "Saved template"}</span>
+                  <span>Saved template</span>
                   <select
-                    aria-label={dialog === "save" ? "Save destination" : "Saved template"}
                     value={destination}
-                    onChange={(e) => {
-                      setDestination(e.target.value);
-                      if (dialog === "library")
-                        setName(
-                          saved.data?.items.find((t) => t._id === e.target.value)?.name ?? "",
-                        );
-                      operationKey.current = crypto.randomUUID();
-                    }}
+                    onChange={(e) => chooseDestination(e.target.value)}
+                    disabled={dialog === "save" && !templates.length}
                   >
                     <option value="">
-                      {dialog === "save" ? "Save as new template" : "Choose a template"}
+                      {dialog === "save" && !templates.length
+                        ? saved.isLoading
+                          ? "Loading saved templates…"
+                          : saved.isError
+                            ? "Saved templates unavailable"
+                            : "No saved templates to overwrite"
+                        : "Choose a template"}
                     </option>
-                    {saved.data?.items.map((item) => (
+                    {destination && !target && (
+                      <option value={destination} disabled>
+                        {saved.isLoading ? "Loading saved template…" : "Saved template unavailable"}
+                      </option>
+                    )}
+                    {templates.map((item) => (
                       <option key={item._id} value={item._id}>
                         {item.name} · revision {item.revision}
                       </option>
@@ -291,19 +345,19 @@ export function LandingWorkspaceControls({
                   </select>
                 </label>
               )}
-              {dialog === "save" && destination && (
-                <p className="text-sm">
-                  Last updated{" "}
-                  {new Date(
-                    saved.data?.items.find((t) => t._id === destination)?.updatedAt ?? "",
-                  ).toLocaleString()}
-                  . Confirm to replace this saved design.
-                </p>
+              {dialog === "save" && target && (
+                <div className="space-y-1 text-sm" role="status">
+                  <p>
+                    Replace “{target.name}” with the current draft. Future uses will get the updated
+                    design.
+                  </p>
+                  <p>Last updated {new Date(target.updatedAt).toLocaleString()}</p>
+                </div>
               )}
               {(dialog === "create" ||
                 dialog === "clone" ||
                 dialog === "library" ||
-                (dialog === "save" && !destination)) && (
+                (dialog === "save" && !overwrite)) && (
                 <label className="lb-field">
                   <span>
                     {dialog === "library"
@@ -318,10 +372,27 @@ export function LandingWorkspaceControls({
                     maxLength={dialog === "create" || dialog === "clone" ? 120 : 80}
                     onChange={(e) => {
                       setName(e.target.value);
+                      setError("");
                       operationKey.current = crypto.randomUUID();
                     }}
                   />
                 </label>
+              )}
+              {matchingTemplate && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span role="status">“{matchingTemplate.name}” already exists.</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      changeSaveMode(true, matchingTemplate._id);
+                      overwriteChoice.current?.focus();
+                    }}
+                  >
+                    Select for overwrite
+                  </Button>
+                </div>
               )}
               {(dialog === "create" || dialog === "clone") && (
                 <SubdomainField
@@ -354,7 +425,7 @@ export function LandingWorkspaceControls({
                         {id.replaceAll("-", " ")}
                       </option>
                     ))}
-                    {saved.data?.items.map((item) => (
+                    {templates.map((item) => (
                       <option key={item._id} value={`saved:${item._id}`}>
                         {item.name} (my template)
                       </option>
@@ -392,19 +463,24 @@ export function LandingWorkspaceControls({
                 </Button>
                 <Button
                   type="submit"
-                  variant={dialog === "archive" ? "destructive" : "default"}
+                  variant={
+                    dialog === "archive" ||
+                    (dialog === "save" && overwrite && !updatesLinkedTemplate)
+                      ? "destructive"
+                      : "default"
+                  }
                   disabled={
                     locked ||
                     ((dialog === "create" || dialog === "clone") && !available) ||
-                    (dialog === "library" && !destination) ||
-                    (dialog === "save" && (saved.isLoading || saved.isError))
+                    (dialog === "library" && !target) ||
+                    (dialog === "save" && saveUnavailable)
                   }
                 >
                   {locked
                     ? "Working…"
                     : dialog === "save"
-                      ? destination
-                        ? "Update template"
+                      ? overwrite
+                        ? `${templateAction} template`
                         : "Save new template"
                       : dialog === "library"
                         ? "Use template"

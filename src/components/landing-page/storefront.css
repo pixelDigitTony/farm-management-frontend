@@ -72,6 +72,26 @@
 .lp-width-two_thirds {
   grid-column: span 8;
 }
+.lp-section-cue-scope {
+  position: relative;
+  pointer-events: none;
+}
+.lp-section-cue {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 3.5rem;
+  height: 2px;
+  background: var(--lp-accent, currentColor);
+  transform-origin: left center;
+  opacity: 0.65;
+}
+[data-lp-motion-section] {
+  position: relative;
+}
+[data-lp-motion-section]:dir(rtl) .lp-section-cue {
+  transform-origin: right center;
+}
 .lp-section {
   position: relative;
   scroll-margin-top: 20px;
@@ -596,7 +616,7 @@
   transform: rotate(2deg);
 }
 .lp-story-sticky {
-  min-height: 140svh;
+  min-height: var(--lp-story-travel, 140svh);
 }
 .lp-story-sticky .lp-story-inner {
   position: sticky;
@@ -609,6 +629,14 @@
 .lp-story-frames {
   display: grid;
   gap: 24px;
+}
+.lp-story-active {
+  min-width: 0;
+  margin: 0;
+}
+.lp-mode-edit .landing-media-skeleton,
+.lp-motion-off .landing-media-skeleton {
+  animation: none;
 }
 .lp-story-frames figure {
   margin: 0;

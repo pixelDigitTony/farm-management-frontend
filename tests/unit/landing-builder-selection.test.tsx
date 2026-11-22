@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as apiClient from "@/api/client";
@@ -19,6 +19,13 @@ vi.mock("@/components/landing-page/editor/PreviewFrame", () => ({
       <output aria-label="Previewed variant">{payload.draft.name}</output>
       <output aria-label="Previewed typography">
         {JSON.stringify(payload.draft.sections[0]?.components[0]?.appearance?.typography ?? {})}
+      </output>
+      <output aria-label="Previewed motion">
+        {JSON.stringify({
+          theme: payload.draft.theme,
+          section: payload.draft.sections[0]?.motion,
+          block: payload.draft.sections[0]?.components[0]?.motion,
+        })}
       </output>
     </>
   ),
@@ -52,7 +59,14 @@ function document(id: string, name: string): LandingPageVariant {
   };
 }
 
-function setup(overrides: { isPublished?: boolean; publishedVariantId?: string } = {}) {
+function setup(
+  overrides: { isPublished?: boolean; publishedVariantId?: string } = {},
+  savedTemplates?: {
+    sourceSavedTemplateId?: string;
+    items: { _id: string; name: string; revision: number; updatedAt: string }[];
+  },
+  configure?: (data: LandingPageBuilderData) => void,
+) {
   const data: LandingPageBuilderData = {
     page: {
       _id: "page-one",
@@ -64,17 +78,24 @@ function setup(overrides: { isPublished?: boolean; publishedVariantId?: string }
       publishedVariantId: "live-variant",
       ...overrides,
     },
-    variants: [document("main-variant", "Main"), document("live-variant", "Live shop")],
+    variants: [
+      document("main-variant", "Main"),
+      {
+        ...document("live-variant", "Live shop"),
+        sourceSavedTemplateId: savedTemplates?.sourceSavedTemplateId,
+      },
+    ],
     menuItems: [],
     catalogItems: [],
   };
+  configure?.(data);
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
   });
   client.setQueryData(["landing-page-builder", "page-one"], data);
   client.setQueryData(["landing-pages"], { items: [data.page] });
   client.setQueryData(["landing-page-templates"], { templates: [], schemaVersion: 2 });
-  client.setQueryData(["landing-saved-templates"], { items: [] });
+  client.setQueryData(["landing-saved-templates"], { items: savedTemplates?.items ?? [] });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/landing-page?page=page-one"]}>
@@ -89,6 +110,54 @@ describe("landing builder initial variant selection", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("adopts Boutique lookbook in one undoable draft change and retains saved overrides on undo", () => {
+    apiClient.sessionUserStore.set({
+      id: "owner",
+      name: "Owner",
+      email: "owner@example.test",
+      phone: "",
+      role: 0,
+      roleName: "Owner",
+      status: "ACTIVE",
+      isApproved: true,
+      emailVerified: true,
+      isHighestRole: true,
+      businessName: "Farm shop",
+    });
+    setup({}, undefined, (data) => {
+      const draft = data.variants[1]!;
+      draft.template = { id: "everyday-boutique", revision: 4 };
+      draft.sections[0]!.motion = {
+        preset: "NONE",
+        mobile: "STATIC",
+        durationMs: 500,
+        intensity: "SUBTLE",
+      };
+      draft.sections[0]!.components[0]!.motion = {
+        preset: "PARALLAX",
+        mobile: "STATIC",
+        durationMs: 500,
+        intensity: "SUBTLE",
+      };
+    });
+    const before = screen.getByLabelText("Previewed motion").textContent;
+    fireEvent.click(
+      within(screen.getByRole("complementary", { name: "Inspector" })).getByRole("button", {
+        name: "Theme",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Apply recommended motion" }));
+    const after = JSON.parse(screen.getByLabelText("Previewed motion").textContent!);
+    expect(after.theme).toMatchObject({
+      motionStyle: "BOUTIQUE_LOOKBOOK",
+      motionLevel: "EXPRESSIVE",
+    });
+    expect(after.section).toBeUndefined();
+    expect(after.block).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByLabelText("Previewed motion").textContent).toBe(before);
   });
 
   it("opens the published variant even when Main is first in the list", () => {
@@ -125,6 +194,74 @@ describe("landing builder initial variant selection", () => {
     });
     expect(screen.getByRole("combobox", { name: "Variant" })).toHaveValue("main-variant");
     expect(screen.getByLabelText("Previewed variant")).toHaveTextContent("Main");
+  });
+
+  it("overwrites a different saved template only after confirming the destination", async () => {
+    apiClient.sessionUserStore.set({
+      id: "owner",
+      name: "Owner",
+      email: "owner@example.test",
+      phone: "",
+      role: 0,
+      roleName: "Owner",
+      status: "ACTIVE",
+      isApproved: true,
+      emailVerified: true,
+      isHighestRole: true,
+      businessName: "Farm shop",
+    });
+    const updatedAt = "2026-11-10T00:00:00.000Z";
+    const linked = { _id: "linked-template", name: "Storefront", revision: 2, updatedAt };
+    const other = { _id: "other-template", name: "Holiday shop", revision: 5, updatedAt };
+    const updated = { ...other, revision: 6 };
+    const request = vi.spyOn(apiClient, "api").mockImplementation(async (path) => {
+      if (path === `/landing-page/saved-templates/${other._id}`) return updated;
+      if (path === "/landing-page/saved-templates") return { items: [linked, updated] };
+      throw new Error(`Unexpected request to ${path}`);
+    });
+    setup({}, { items: [linked, other] });
+    fireEvent.click(screen.getByRole("button", { name: "Save template" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Save template" }));
+    const saveNew = dialog.getByRole("radio", { name: "Save as new template" });
+    const overwrite = dialog.getByRole("radio", { name: "Overwrite existing template" });
+    expect(saveNew).toBeChecked();
+    expect(overwrite).toBeVisible();
+    fireEvent.click(overwrite);
+    const destination = dialog.getByRole("combobox", { name: "Saved template" });
+    expect(dialog.getByRole("button", { name: "Overwrite template" })).toBeDisabled();
+    expect(dialog.getByRole("option", { name: /Holiday shop/ })).toHaveValue(other._id);
+    fireEvent.change(destination, { target: { value: other._id } });
+    expect(dialog.getByRole("status")).toHaveTextContent("Replace “Holiday shop”");
+    fireEvent.click(saveNew);
+    fireEvent.change(dialog.getByRole("textbox", { name: "Template name" }), {
+      target: { value: "  Ｈoliday SHOP  " },
+    });
+    expect(dialog.getByRole("button", { name: "Save new template" })).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Select for overwrite" }));
+    expect(overwrite).toBeChecked();
+    expect(dialog.getByRole("combobox", { name: "Saved template" })).toHaveValue(other._id);
+    expect(dialog.getByRole("status")).toHaveTextContent("Replace “Holiday shop”");
+    expect(dialog.queryByRole("textbox", { name: "Template name" })).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Overwrite template" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(request).toHaveBeenCalledWith(
+      `/landing-page/saved-templates/${other._id}`,
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          sourceVariantId: "live-variant",
+          expectedVariantRevision: 1,
+          expectedTemplateRevision: other.revision,
+        }),
+      }),
+    );
+    expect(request.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Save template" }));
+    const reopened = within(screen.getByRole("dialog", { name: "Save template" }));
+    expect(reopened.getByRole("combobox", { name: "Saved template" })).toHaveValue(other._id);
+    expect(reopened.getByRole("button", { name: "Update template" })).toBeEnabled();
   });
 
   it("returns to the live variant when reopening the page from the page list", async () => {

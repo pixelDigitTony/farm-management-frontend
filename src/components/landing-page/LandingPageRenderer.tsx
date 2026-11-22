@@ -17,8 +17,14 @@ import {
   type StorefrontContext,
 } from "./blocks/StorefrontBlocks";
 import { LandingPageRenderer as LegacyRenderer, sectionScrollStyle } from "./LegacyLandingRenderer";
-import { LandingMotionProvider, MotionBlock, type RenderMode } from "./motion/LandingMotion";
+import {
+  LandingMotionProvider,
+  MotionBlock,
+  MotionSection,
+  type RenderMode,
+} from "./motion/LandingMotion";
 import "./storefront.css";
+import "./boutique.css";
 
 export {
   contrastingButtonText,
@@ -34,6 +40,7 @@ export type LandingRendererProps = {
   template?: { id: TemplateId; revision: number };
   goal?: LandingGoal;
   mode?: RenderMode;
+  motionReplay?: number;
   compact?: boolean;
   onAddToCart?: StorefrontAddToCart;
   cartCount?: number;
@@ -79,7 +86,17 @@ export function LandingPageRenderer(props: LandingRendererProps) {
     },
     [],
   );
-  if (props.schemaVersion !== 2) return <LegacyRenderer {...props} />;
+  if (props.schemaVersion !== 2)
+    return (
+      <LandingMotionProvider
+        mode={mode}
+        level={theme.motionLevel}
+        style={theme.motionStyle}
+        replay={props.motionReplay}
+      >
+        <LegacyRenderer {...props} />
+      </LandingMotionProvider>
+    );
   const firstHero = sections
     .filter((s) => s.enabled)
     .flatMap((s) => s.components.filter((c) => c.enabled))
@@ -114,7 +131,7 @@ export function LandingPageRenderer(props: LandingRendererProps) {
   function view(block: LandingPageComponent, section: LandingPageSection) {
     const selected = props.selectedId === block.id;
     const content = (
-      <MotionBlock settings={block.motion}>
+      <MotionBlock settings={block.motion} owner={block.type} identity={block.id}>
         <StorefrontBlock
           block={block}
           context={{
@@ -130,6 +147,7 @@ export function LandingPageRenderer(props: LandingRendererProps) {
       <div
         key={block.id}
         data-block-id={block.id}
+        data-lp-block-type={block.type}
         data-mobile-columns={block.appearance?.mobile?.columns}
         data-mobile-padding={block.appearance?.mobile?.padding?.toLowerCase()}
         style={
@@ -174,9 +192,14 @@ export function LandingPageRenderer(props: LandingRendererProps) {
     );
   }
   return (
-    <LandingMotionProvider mode={mode} level={theme.motionLevel}>
+    <LandingMotionProvider
+      mode={mode}
+      level={theme.motionLevel}
+      style={theme.motionStyle}
+      replay={props.motionReplay}
+    >
       <div
-        className={`lp-storefront lp-template-${props.template?.id ?? "custom"} lp-mode-${mode.toLowerCase()}`}
+        className={`lp-storefront lp-template-${props.template?.id ?? "custom"} lp-mode-${mode.toLowerCase()} ${theme.motionLevel === "OFF" ? "lp-motion-off" : ""}`}
         style={style}
       >
         {sections
@@ -196,6 +219,7 @@ export function LandingPageRenderer(props: LandingRendererProps) {
               <section
                 key={section.id}
                 id={section.id}
+                data-lp-motion-section=""
                 aria-label={section.name}
                 tabIndex={section.maxHeight ? 0 : undefined}
                 className={`lp-section lp-padding-${section.padding.toLowerCase()} lp-gap-${section.gap.toLowerCase()} lp-section-${section.layoutVariant?.toLowerCase() ?? "default"} ${!section.enabled ? "lp-hidden-block" : ""}`}
@@ -207,17 +231,18 @@ export function LandingPageRenderer(props: LandingRendererProps) {
                   ...sectionScrollStyle(section),
                 }}
               >
-                {section.background && !blocks.some((c) => c.type === "HERO") && (
-                  <LandingBackground settings={section.background} />
-                )}
-                {section.anchor && section.anchor !== section.id && <span id={section.anchor} />}
-                <div
-                  className={`lp-section-content lp-content-${section.contentWidth.toLowerCase()}`}
-                >
-                  <MotionBlock settings={section.motion}>
+                <MotionSection settings={section.motion}>
+                  {section.background && !blocks.some((c) => c.type === "HERO") && (
+                    <LandingBackground settings={section.background} />
+                  )}
+                  {section.anchor && section.anchor !== section.id && <span id={section.anchor} />}
+                  <div
+                    className={`lp-section-content lp-content-${section.contentWidth.toLowerCase()}`}
+                  >
+                    <MotionBlock cue identity={`section:${section.id}`} />
                     <div className="lp-block-grid">{blocks.map((c) => view(c, section))}</div>
-                  </MotionBlock>
-                </div>
+                  </div>
+                </MotionSection>
               </section>
             );
           })}

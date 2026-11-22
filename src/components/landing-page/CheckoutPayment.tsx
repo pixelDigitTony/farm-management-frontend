@@ -98,10 +98,16 @@ export function CheckoutPayment({
         if (complete && !busy && !uploading && !blocked) onSubmit();
       }}
     >
-      <h3 ref={heading} id={id} tabIndex={-1} className="text-lg font-semibold">
+      <h3
+        data-lp-motion="heading"
+        ref={heading}
+        id={id}
+        tabIndex={-1}
+        className="text-lg font-semibold"
+      >
         Payment details
       </h3>
-      <div className="lp-checkout-total rounded-xl p-4 text-sm">
+      <div data-lp-motion="copy" className="lp-checkout-total rounded-xl p-4 text-sm">
         <p className="break-words">
           {customer} · {fulfillment}
         </p>
@@ -112,7 +118,7 @@ export function CheckoutPayment({
           ? "This simulation uses sample receiving details and a sample screenshot."
           : "Transfer the order total using your chosen method, then enter the details from your screenshot. The store will review your payment."}
       </p>
-      <fieldset disabled={busy || uploading} className="min-w-0 space-y-4">
+      <fieldset data-lp-motion="copy" disabled={busy || uploading} className="min-w-0 space-y-4">
         <div>
           <label htmlFor={id + "-method"}>Payment method</label>
           <select
@@ -140,7 +146,10 @@ export function CheckoutPayment({
         </div>
         {account && (
           <>
-            <div className="lp-checkout-total space-y-1 rounded-xl p-4 text-sm break-words">
+            <div
+              data-lp-motion="copy"
+              className="lp-checkout-total space-y-1 rounded-xl p-4 text-sm break-words"
+            >
               {account.bankName && (
                 <p>
                   {account.bankName}
@@ -281,6 +290,7 @@ export function CheckoutPayment({
             )}
             {image && (
               <img
+                data-lp-motion="media"
                 className="max-h-56 max-w-full rounded-lg object-contain"
                 src={image}
                 alt="Selected payment screenshot"
@@ -315,7 +325,7 @@ export function CheckoutPayment({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap gap-3">
+      <div data-lp-motion="action" className="flex flex-wrap gap-3">
         <Button type="button" variant="outline" disabled={busy || uploading} onClick={onBack}>
           Back to customer details
         </Button>

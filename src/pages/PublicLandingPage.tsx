@@ -23,9 +23,15 @@ import {
   LandingPageRenderer,
 } from "@/components/landing-page/LandingPageRenderer";
 import { MyDayDialog } from "@/components/landing-page/MyDayDialog";
+import { LandingDialogContent } from "@/components/landing-page/motion/LandingDialogContent";
+import {
+  LandingMotionProvider,
+  MotionBlock,
+  MotionSection,
+} from "@/components/landing-page/motion/LandingMotion";
 import { StoredImage } from "@/components/StoredImage";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { PageSkeleton } from "@/components/ui/skeleton";
 import { useLandingAnalytics } from "@/hooks/useLandingAnalytics";
 import { effectivePrice, useCatalogPricingClock } from "@/lib/catalog-discounts";
@@ -223,6 +229,17 @@ function LandingStorefront({ slug }: { slug: string }) {
   const cartPage = useRef(page.data);
   cartPage.current = page.data;
   const hasPageData = Boolean(page.data);
+  const loadedPageId = page.data?.pageId;
+  useEffect(() => {
+    // The initial fragment may resolve before the asynchronous storefront exists.
+    if (!loadedPageId || !window.location.hash) return;
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (!target?.matches("[data-lp-motion-section]")) return;
+    const frame = requestAnimationFrame(() =>
+      target.scrollIntoView({ block: "start", behavior: "instant" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [loadedPageId]);
   useEffect(() => {
     setAccessExpired(false);
     if (!page.data?.publicAccessEndsAt) return;
@@ -875,7 +892,7 @@ function LandingStorefront({ slug }: { slug: string }) {
     pricedCart.some((line) => line.unavailable) ||
     !minimumReached;
   const checkoutForm = uncertainOrder ? (
-    <div className="mt-5 space-y-3" role="status">
+    <div data-lp-motion="status" className="mt-5 space-y-3" role="status">
       <p>
         We could not confirm whether your order was received. Retry to check and complete the same
         submission.
@@ -979,14 +996,14 @@ function LandingStorefront({ slug }: { slug: string }) {
   ) : null;
   const inlineOrder = inline ? (
     <div className="space-y-5">
-      <h3>Shopping cart summary</h3>
+      <h3 data-lp-motion="heading">Shopping cart summary</h3>
       <p role="status" className="text-sm">
         {cartCount
           ? `${cartCount} items in your cart`
           : "Your cart is empty. Choose from the collection."}
       </p>
       {pricedCart.map((line) => (
-        <div key={line.key} className="border-b pb-4 text-sm">
+        <div key={line.key} data-lp-motion="card" className="border-b pb-4 text-sm">
           <strong>{line.name}</strong>
           {line.variantName && <p>{line.variantName}</p>}
           <p>{formatPeso(line.unitPrice)} each</p>
@@ -1034,7 +1051,7 @@ function LandingStorefront({ slug }: { slug: string }) {
         </p>
       )}
       {success ? (
-        <div role="status">
+        <div data-lp-motion="status" role="status">
           <strong>Order received: {success.orderNumber}</strong>
           <p>Total: {formatPeso(success.total)}</p>
           {success.proofSubmitted && <p>Your store will review your order and payment proof.</p>}
@@ -1074,25 +1091,33 @@ function LandingStorefront({ slug }: { slug: string }) {
         </Button>
       )}
       {contact && (
-        <div id={contactSection?.id} className="border-t pt-5">
+        <div id={contactSection?.id} className="border-t pt-5" data-lp-motion-section="">
           {contactSection?.anchor && contactSection.anchor !== contactSection.id && (
             <span id={contactSection.anchor} />
           )}
-          <StorefrontBlock
-            block={contact}
-            context={{
-              theme: page.data.variant.theme,
-              goal: page.data.variant.goal ?? "SHOP",
-              sections,
-              catalogItems: page.data.catalogItems ?? [],
-            }}
-          />
+          <MotionSection settings={contactSection?.motion}>
+            <MotionBlock cue identity={`section:${contactSection?.id}`} />
+            <MotionBlock owner="CONTACT" settings={contact.motion} identity={contact.id}>
+              <StorefrontBlock
+                block={contact}
+                context={{
+                  theme: page.data.variant.theme,
+                  goal: page.data.variant.goal ?? "SHOP",
+                  sections,
+                  catalogItems: page.data.catalogItems ?? [],
+                }}
+              />
+            </MotionBlock>
+          </MotionSection>
         </div>
       )}
     </div>
   ) : undefined;
   return (
-    <>
+    <LandingMotionProvider
+      level={page.data.variant.theme.motionLevel}
+      style={page.data.variant.theme.motionStyle}
+    >
       {page.data.analyticsEnabled && (
         <aside
           aria-label="Visitor analytics preference"
@@ -1208,7 +1233,7 @@ function LandingStorefront({ slug }: { slug: string }) {
       )}
 
       <Dialog open={Boolean(choosing)} onOpenChange={(value) => !value && setChoosing(undefined)}>
-        <DialogContent
+        <LandingDialogContent
           className={`${STOREFRONT_PORTAL_CLASS} lp-commerce-panel`}
           style={themeStyle}
           onCloseAutoFocus={(event) => {
@@ -1216,8 +1241,8 @@ function LandingStorefront({ slug }: { slug: string }) {
             if (!cartOpen) restoreStorefrontFocus(optionOpener.current);
           }}
         >
-          <DialogTitle>Choose {choosing?.name} options</DialogTitle>
-          <DialogDescription>
+          <DialogTitle data-lp-motion="heading">Choose {choosing?.name} options</DialogTitle>
+          <DialogDescription data-lp-motion="copy">
             Select the size, color, or style before adding this item.
           </DialogDescription>
           <div className="mt-5 space-y-3">
@@ -1256,7 +1281,7 @@ function LandingStorefront({ slug }: { slug: string }) {
               </button>
             ))}
           </div>
-        </DialogContent>
+        </LandingDialogContent>
       </Dialog>
 
       <Dialog
@@ -1266,7 +1291,7 @@ function LandingStorefront({ slug }: { slug: string }) {
           if (!open) setCheckout(false);
         }}
       >
-        <DialogContent
+        <LandingDialogContent
           className={`${STOREFRONT_PORTAL_CLASS} lp-commerce-panel max-w-xl`}
           ref={cartPanel}
           style={themeStyle}
@@ -1281,8 +1306,10 @@ function LandingStorefront({ slug }: { slug: string }) {
               <div className="mx-auto grid size-16 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                 <Icon icon="solar:check-circle-bold" className="size-9" />
               </div>
-              <DialogTitle className="mt-5">Order received</DialogTitle>
-              <DialogDescription>
+              <DialogTitle data-lp-motion="heading" className="mt-5">
+                Order received
+              </DialogTitle>
+              <DialogDescription data-lp-motion="copy">
                 {success?.proofSubmitted
                   ? "Your store will review your order and payment proof."
                   : "The owner will review your order before confirming it."}
@@ -1300,8 +1327,8 @@ function LandingStorefront({ slug }: { slug: string }) {
             </div>
           ) : checkout ? (
             <>
-              <DialogTitle>Checkout</DialogTitle>
-              <DialogDescription>
+              <DialogTitle data-lp-motion="heading">Checkout</DialogTitle>
+              <DialogDescription data-lp-motion="copy">
                 Your total will be verified when the order is submitted.
               </DialogDescription>
               {(pricesNeedReview || priceNotice) && (
@@ -1326,15 +1353,15 @@ function LandingStorefront({ slug }: { slug: string }) {
             </>
           ) : (
             <>
-              <DialogTitle>Your cart</DialogTitle>
-              <DialogDescription>
+              <DialogTitle data-lp-motion="heading">Your cart</DialogTitle>
+              <DialogDescription data-lp-motion="copy">
                 {cartCount
                   ? `${cartCount} item${cartCount === 1 ? "" : "s"} ready for checkout.`
                   : "Your cart is empty."}
               </DialogDescription>
               <div className="mt-5 space-y-4 lp-cart-lines">
                 {pricedCart.map((line) => (
-                  <div key={line.key} className="lp-cart-line border-b pb-4">
+                  <div key={line.key} className="lp-cart-line border-b pb-4" data-lp-motion="card">
                     {line.mediaUrl ? (
                       <StoredImage
                         placeholder="skeleton"
@@ -1425,8 +1452,8 @@ function LandingStorefront({ slug }: { slug: string }) {
               </Button>
             </>
           )}
-        </DialogContent>
+        </LandingDialogContent>
       </Dialog>
-    </>
+    </LandingMotionProvider>
   );
 }

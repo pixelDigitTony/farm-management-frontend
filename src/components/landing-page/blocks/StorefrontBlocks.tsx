@@ -1,7 +1,8 @@
-import { m, useMotionValueEvent, useScroll, useTransform } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { useMotionValue, useMotionValueEvent } from "framer-motion";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CatalogDiscountPrice } from "@/components/CatalogDiscountPrice";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { LandingDialogContent } from "@/components/landing-page/motion/LandingDialogContent";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { effectivePrice, useCatalogPricingClock } from "@/lib/catalog-discounts";
 import pack from "@/lib/landing-page/assets.json";
 import type { CartAddResult, StorefrontAddToCart } from "@/lib/landing-page/cart-add";
@@ -28,8 +29,19 @@ import {
   contrastingButtonText,
   LandingPageComponentView as LegacyBlock,
 } from "../LegacyLandingRenderer";
+import { BoutiqueHeading } from "../motion/BoutiqueHeading";
+import { BoutiqueCollage, BoutiqueMedia } from "../motion/BoutiqueMotionScene";
 import { DepthPlane, useLandingMotion } from "../motion/LandingMotion";
+import {
+  observeMotion,
+  observeScroll,
+  scrollGeometry,
+  verticalRoot,
+} from "../motion/motion-runtime";
 import { ResponsiveImage } from "../ResponsiveImage";
+import { BoutiqueCabinet } from "./BoutiqueCabinet";
+import { useBoutiqueRacks } from "../motion/useBoutiqueRacks";
+import { BoutiqueHero } from "./BoutiqueHero";
 
 export type StorefrontContext = {
   theme: LandingPageTheme;
@@ -117,14 +129,15 @@ export function StorefrontAction({
   textStyle?: React.CSSProperties;
 }) {
   const url = target ? actionHref(target) : href;
+  const { boutique } = useLandingMotion();
   if (!url || !label) return null;
   return (
     <a
-      className={`lp-action${secondary ? " lp-action-secondary" : ""}`}
+      className={`lp-action${secondary ? " lp-action-secondary" : ""}${boutique ? " lp-lookbook-action" : ""}`}
       href={url}
       style={{
         ...textStyle,
-        background: secondary ? "transparent" : theme.primaryColor,
+        background: secondary || boutique ? "transparent" : theme.primaryColor,
         color: secondary
           ? "inherit"
           : `var(--lp-action-ink, ${contrastingButtonText(theme.primaryColor)})`,
@@ -132,7 +145,22 @@ export function StorefrontAction({
           theme.buttonStyle === "PILL" ? "999px" : theme.buttonStyle === "SQUARE" ? "2px" : "8px",
       }}
     >
-      {label}
+      {boutique ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="lp-action-surface"
+            data-lp-motion="surface"
+            style={{ background: secondary ? "transparent" : theme.primaryColor }}
+          />
+          <span data-lp-motion="actionLabel">{label}</span>
+          <span aria-hidden="true" data-lp-motion="icon">
+            ↗
+          </span>
+        </>
+      ) : (
+        label
+      )}
     </a>
   );
 }
@@ -140,16 +168,19 @@ export function AssetImage({
   media,
   eager = false,
   className,
+  motionKey,
   style,
   sizes = "(max-width:767px) 100vw, (max-width:1279px) 60vw, 800px",
 }: {
   media: MediaAsset;
   eager?: boolean;
   className?: string;
+  motionKey?: string;
   style?: React.CSSProperties;
   sizes?: string;
 }) {
   const entry = Object.values(pack.assets).find((a) => a.url === media.url);
+  const { boutique, owner } = useLandingMotion();
   const ratio = {
     AUTO: undefined,
     SQUARE: "1",
@@ -157,8 +188,10 @@ export function AssetImage({
     LANDSCAPE: "4 / 3",
     WIDE: "16 / 9",
   }[media.aspectRatio];
-  return (
+  const image = (
     <ResponsiveImage
+      data-lp-motion={eager ? "heroMedia" : "media"}
+      data-lp-motion-key={motionKey}
       mobileSrc={media.mobileUrl}
       className={className}
       src={media.url}
@@ -178,6 +211,11 @@ export function AssetImage({
         e.currentTarget.classList.add("lp-image-failed");
       }}
     />
+  );
+  return boutique && owner !== "HERO" && owner !== "HEADER" ? (
+    <BoutiqueMedia>{image}</BoutiqueMedia>
+  ) : (
+    image
   );
 }
 function mediaFromUrl(url: string, alt: string): MediaAsset {
@@ -288,6 +326,7 @@ function Header({
         </button>
       )}
       <a
+        data-lp-motion="heading"
         className="lp-brand"
         href={`#${context.sections.find((s) => s.enabled)?.id ?? block.id}`}
         aria-label={`${c.brand} home`}
@@ -297,9 +336,13 @@ function Header({
         ) : (
           <span style={textStyles.heading}>{c.brand}</span>
         )}
-        {c.tagline && <small style={textStyles.body}>{c.tagline}</small>}
+        {c.tagline && (
+          <small data-lp-motion="copy" style={textStyles.body}>
+            {c.tagline}
+          </small>
+        )}
       </a>
-      <nav className="lp-desktop-nav" aria-label="Main navigation">
+      <nav data-lp-motion="action" className="lp-desktop-nav" aria-label="Main navigation">
         {c.navigation.map((a) => (
           <a
             style={textStyles.label}
@@ -310,7 +353,7 @@ function Header({
           </a>
         ))}
       </nav>
-      <div className="lp-header-utilities">
+      <div data-lp-motion="action" className="lp-header-utilities">
         {c.messagingUrl && (
           <a className="lp-icon-button" href={c.messagingUrl} aria-label="Message the merchant">
             <Icon icon="solar:chat-round-linear" />
@@ -354,7 +397,7 @@ function Header({
         )}
       </div>
       <Dialog open={open} onOpenChange={setMenuOpen}>
-        <DialogContent
+        <LandingDialogContent
           className={`${STOREFRONT_PORTAL_CLASS} lp-template-${context.templateId ?? "custom"}`}
           style={landingThemeStyle(context.theme)}
           onCloseAutoFocus={(event) => {
@@ -364,9 +407,13 @@ function Header({
             destination.current = null;
           }}
         >
-          <DialogTitle style={textStyles.heading}>{c.brand}</DialogTitle>
-          <DialogDescription style={textStyles.body}>Explore this collection</DialogDescription>
-          <nav className="lp-drawer-nav" aria-label="Mobile navigation">
+          <DialogTitle data-lp-motion="heading" style={textStyles.heading}>
+            {c.brand}
+          </DialogTitle>
+          <DialogDescription data-lp-motion="copy" style={textStyles.body}>
+            Explore this collection
+          </DialogDescription>
+          <nav data-lp-motion="action" className="lp-drawer-nav" aria-label="Mobile navigation">
             {c.navigation.map((a) => (
               <a
                 style={textStyles.label}
@@ -384,7 +431,7 @@ function Header({
               </a>
             ))}
           </nav>
-        </DialogContent>
+        </LandingDialogContent>
       </Dialog>
       {c.action && (
         <StorefrontAction {...c.action} theme={context.theme} textStyle={textStyles.label} />
@@ -403,7 +450,7 @@ function Hero({
   const textStyles = landingTextStyles(block);
   const layout = block.appearance?.layout ?? "LEGACY";
   const Heading = context.primaryHero ? "h1" : "h2";
-  const { off } = useLandingMotion();
+  const { off, preset, boutique } = useLandingMotion();
   const backgroundKey = JSON.stringify(context.background ?? null);
   const activeBackground = useRef({ key: backgroundKey, revision: 0 });
   if (activeBackground.current.key !== backgroundKey)
@@ -432,7 +479,7 @@ function Hero({
   const layers = c.layers ?? [];
   const media = c.media ?? (c.mediaUrl ? mediaFromUrl(c.mediaUrl, c.title) : undefined);
   const actions = (
-    <div className="lp-actions">
+    <div data-lp-motion="action" className="lp-actions">
       <StorefrontAction
         label={c.primaryLabel}
         href={c.primaryUrl}
@@ -448,6 +495,45 @@ function Hero({
       />
     </div>
   );
+  if (layout === "PHOTO_STRIP" && boutique)
+    return (
+      <BoutiqueHero
+        key={JSON.stringify(c.stripMedia?.map((asset) => asset.url))}
+        flow={c.title.length > 75 || (c.body?.length ?? 0) > 240}
+        identity={block.id}
+        title={c.title}
+        images={(c.stripMedia ?? []).map((asset, i) => (
+          <AssetImage
+            key={asset.url}
+            media={asset}
+            eager={context.primaryHero && i === 0}
+            sizes="(max-width:767px) 60vw, 30vw"
+          />
+        ))}
+        background={
+          context.background ? (
+            <LandingBackground settings={context.background} eager={context.primaryHero} />
+          ) : undefined
+        }
+      >
+        <div className="lp-lookbook-title">
+          {c.eyebrow && (
+            <p data-lp-motion="eyebrow" className="lp-eyebrow" style={textStyles.label}>
+              {c.eyebrow}
+            </p>
+          )}
+          <BoutiqueHeading as={Heading} style={textStyles.heading}>
+            {c.title}
+          </BoutiqueHeading>
+        </div>
+        {c.body && (
+          <p data-lp-motion="copy" style={textStyles.body}>
+            {c.body}
+          </p>
+        )}
+        {actions}
+      </BoutiqueHero>
+    );
   if (layout === "PHOTO_STRIP")
     return (
       <div className="lp-boutique-hero">
@@ -471,6 +557,7 @@ function Hero({
           ))}
         </section>
         <div
+          data-lp-motion="copy"
           className={`lp-promo lp-promo-${block.appearance?.panelPlacement ?? "OVERLAP"} ${backgroundState !== "ready" ? "lp-hero-flat" : ""}`}
           data-background-state={backgroundState}
         >
@@ -480,11 +567,17 @@ function Hero({
             onVisualStateChange={onVisualStateChange}
           />
           <div className="lp-hero-copy">
-            <p style={textStyles.label} className="lp-eyebrow">
+            <p style={textStyles.label} data-lp-motion="eyebrow" className="lp-eyebrow">
               {c.eyebrow}
             </p>
-            <Heading style={textStyles.heading}>{c.title}</Heading>
-            {c.body && <p style={textStyles.body}>{c.body}</p>}
+            <Heading data-lp-motion="heading" style={textStyles.heading}>
+              {c.title}
+            </Heading>
+            {c.body && (
+              <p data-lp-motion="copy" style={textStyles.body}>
+                {c.body}
+              </p>
+            )}
             {actions}
           </div>
         </div>
@@ -501,14 +594,20 @@ function Hero({
         onVisualStateChange={onVisualStateChange}
       />
       <div className="lp-hero-copy">
-        <p style={textStyles.label} className="lp-eyebrow">
+        <p style={textStyles.label} data-lp-motion="eyebrow" className="lp-eyebrow">
           {c.eyebrow}
         </p>
-        <Heading style={textStyles.heading}>{c.title}</Heading>
-        {c.body && <p style={textStyles.body}>{c.body}</p>}
+        <Heading data-lp-motion="heading" style={textStyles.heading}>
+          {c.title}
+        </Heading>
+        {c.body && (
+          <p data-lp-motion="copy" style={textStyles.body}>
+            {c.body}
+          </p>
+        )}
         {actions}
         {layout === "LANDSCAPE_BANNER" && c.missionText && (
-          <p style={textStyles.body} className="lp-mission">
+          <p style={textStyles.body} data-lp-motion="copy" className="lp-mission">
             {c.missionText}
           </p>
         )}
@@ -522,10 +621,10 @@ function Hero({
             <DepthPlane
               key={l.id}
               depth={
-                off || block.motion?.preset !== "PARALLAX"
+                off || preset !== "PARALLAX"
                   ? 0
-                  : (l.depth === "FOREGROUND" ? 12 : 8) *
-                    (block.motion.intensity === "STANDARD" ? 1 : 0.65)
+                  : (l.depth === "FOREGROUND" ? 32 : 18) *
+                    (block.motion?.intensity === "STANDARD" ? 1 : 0.65)
               }
               className={`lp-layer lp-layer-${l.depth.toLowerCase()} lp-layer-${i}`}
             >
@@ -554,20 +653,44 @@ function MediaStory({
 }) {
   const textStyles = landingTextStyles(block);
   const [active, setActive] = useState(0);
+  const manualScroll = useRef<number | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
-  const { off, small } = useLandingMotion();
-  const { scrollYProgress } = useScroll({ target: root, offset: ["start end", "end start"] });
-  const clip = useTransform(scrollYProgress, [0.2, 0.7], ["inset(0 100% 0 0)", "inset(0 0% 0 0)"]);
+  const { off, small, preset, replay } = useLandingMotion();
   const frames = block.content.frames;
   const layout = block.appearance?.layout ?? "STORY";
-  const staticMedia = off || (small && block.motion?.mobile !== "SUBTLE");
+  const staticMedia = off || small;
   const stacked = off || small;
-  const sticky = block.motion?.preset === "STICKY_STORY" && !off && !small && frames.length > 1;
-  const { scrollYProgress: storyProgress } = useScroll({
-    target: root,
-    offset: ["start start", "end end"],
-  });
+  const sticky = preset === "STICKY_STORY" && !off && !small && frames.length > 1;
+  const storyProgress = useMotionValue(0);
+  useEffect(() => {
+    const anchor = root.current;
+    if (!sticky || !anchor) return;
+    const scroller = verticalRoot(anchor);
+    let stopScroll: (() => void) | undefined;
+    const stopVisibility = observeMotion(anchor, (visible) => {
+      stopScroll?.();
+      stopScroll = visible
+        ? observeScroll(anchor, scroller, () => {
+            const { top, size, viewport, position } = scrollGeometry(anchor, scroller);
+            const distance = Math.max(1, size - viewport);
+            storyProgress.set(Math.min(1, Math.max(0, (position - top) / distance)));
+          })
+        : undefined;
+    });
+    return () => {
+      stopVisibility();
+      stopScroll?.();
+    };
+  }, [sticky, storyProgress]);
+  useEffect(() => {
+    if (!replay) return;
+    manualScroll.current = undefined;
+    setActive(0);
+  }, [replay]);
   useMotionValueEvent(storyProgress, "change", (progress) => {
+    if (manualScroll.current !== undefined && Math.abs(manualScroll.current - progress) < 0.035)
+      return;
+    manualScroll.current = undefined;
     if (sticky)
       setActive(Math.min(frames.length - 1, Math.floor(Math.max(0, progress) * frames.length)));
   });
@@ -578,28 +701,45 @@ function MediaStory({
   return (
     <div
       ref={root}
+      style={
+        sticky
+          ? ({
+              "--lp-story-travel": `${Math.min(180, 104 + frames.length * 18)}svh`,
+            } as React.CSSProperties)
+          : undefined
+      }
       className={`lp-story lp-story-${layout.toLowerCase()} ${sticky ? "lp-story-sticky" : ""} ${stacked ? "lp-story-stacked" : ""}`}
     >
       <div className="lp-story-inner">
         <div className="lp-story-copy">
-          <p style={textStyles.label} className="lp-eyebrow">
+          <p style={textStyles.label} data-lp-motion="eyebrow" className="lp-eyebrow">
             {layout === "LOOKBOOK"
               ? "Explore the details"
               : layout === "PORTAL"
                 ? "A new perspective"
                 : ""}
           </p>
-          <h2 style={textStyles.heading}>{block.content.heading}</h2>
-          <p style={textStyles.body}>{block.content.body}</p>
+          <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+            {block.content.heading}
+          </BoutiqueHeading>
+          <p data-lp-motion="copy" style={textStyles.body}>
+            {block.content.body}
+          </p>
           {block.content.action && (
-            <StorefrontAction
-              {...block.content.action}
-              theme={context.theme}
-              textStyle={textStyles.label}
-            />
+            <span data-lp-motion="action" className="inline-block">
+              <StorefrontAction
+                {...block.content.action}
+                theme={context.theme}
+                textStyle={textStyles.label}
+              />
+            </span>
           )}
           {!stacked && (
-            <fieldset className="lp-frame-choices" aria-label="Story images">
+            <fieldset
+              data-lp-motion="action"
+              className="lp-frame-choices"
+              aria-label="Story images"
+            >
               {frames.map((f, i) => (
                 <button
                   style={textStyles.label}
@@ -607,6 +747,7 @@ function MediaStory({
                   key={f.id}
                   aria-pressed={active === i}
                   onClick={() => {
+                    manualScroll.current = storyProgress.get();
                     setActive(i);
                     if (f.catalogRef)
                       context.onHighlight?.(`${f.catalogRef.sourceType}:${f.catalogRef.sourceId}`);
@@ -626,28 +767,51 @@ function MediaStory({
         {stacked ? (
           <div className="lp-story-frames">
             {frames.map((frame) => (
-              <figure key={frame.id}>
+              <figure data-lp-motion="card" data-lp-motion-key={frame.id} key={frame.id}>
                 <div className="lp-story-images">
                   <AssetImage media={frame.media} />
                 </div>
-                {frame.caption && <figcaption style={textStyles.body}>{frame.caption}</figcaption>}
+                {frame.caption && (
+                  <figcaption data-lp-motion="copy" style={textStyles.body}>
+                    {frame.caption}
+                  </figcaption>
+                )}
               </figure>
             ))}
           </div>
         ) : (
-          <div className="lp-story-images">
-            <AssetImage media={frames[active]?.media ?? frames[0]!.media} />
-            {layout === "PORTAL" && frames[1] && active === 0 && !staticMedia && (
-              <m.div className="lp-portal-plane" style={{ clipPath: clip }}>
-                <AssetImage media={frames[1].media} />
-              </m.div>
+          <figure className="lp-story-active">
+            <div className="lp-story-images">
+              <AssetImage
+                key={frames[active]?.id}
+                motionKey={frames[active]?.id}
+                media={frames[active]?.media ?? frames[0]!.media}
+              />
+              {layout === "PORTAL" && frames[1] && active === 0 && !staticMedia && (
+                <div className="lp-portal-plane" data-lp-motion="portal">
+                  <AssetImage media={frames[1].media} />
+                </div>
+              )}
+            </div>
+            {frames[active]?.caption && (
+              <figcaption key={frames[active].id} data-lp-motion="copy" style={textStyles.body}>
+                {frames[active].caption}
+              </figcaption>
             )}
-          </div>
+          </figure>
         )}
       </div>
     </div>
   );
 }
+function cabinetCategory(item: LandingCatalogItem) {
+  return item.categoryId
+    ? `id:${item.categoryId}`
+    : item.category
+      ? `name:${item.category}`
+      : "uncategorized";
+}
+
 function Catalog({
   block,
   context,
@@ -655,9 +819,13 @@ function Catalog({
   block: Extract<Block, { type: "CATALOG" | "MENU" }>;
   context: StorefrontContext;
 }) {
+  const { boutique: lookbook, off: rackMotionOff, replay: rackReplay } = useLandingMotion();
+  const cabinet = lookbook && block.type === "CATALOG";
   const textStyles = landingTextStyles(block);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
+  const [displayedCategory, setDisplayedCategory] = useState("");
+  const [cabinetSelections, setCabinetSelections] = useState(() => new Map<string, string>());
   const [limit, setLimit] = useState(24);
   const [detail, setDetail] = useState<LandingCatalogItem>();
   const [variantId, setVariantId] = useState("");
@@ -666,6 +834,7 @@ function Catalog({
   const [notice, setNotice] = useState("");
   const opener = useRef<HTMLElement | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const catalogRoot = useRef<HTMLDivElement>(null);
   const closeAction = useRef<"restore" | "cart" | "contact">("restore");
   useEffect(
     () => () => {
@@ -688,18 +857,38 @@ function Catalog({
         : !refs.length || refs.includes(i.key)),
   );
   const now = useCatalogPricingClock(bound.map((i) => i.discount));
-  const categories = [...new Set(bound.map((i) => i.category).filter(Boolean))] as string[];
-  const activeCategory = categories.includes(category) ? category : "";
+  const categories = new Map<string, string>();
+  if (cabinet) {
+    for (const item of bound) categories.set(cabinetCategory(item), item.category || "Collection");
+  } else {
+    for (const item of bound) if (item.category) categories.set(item.category, item.category);
+  }
+  const activeCategory = categories.has(category) ? category : "";
+  const shownCategory = cabinet && categories.has(displayedCategory)
+    ? displayedCategory
+    : cabinet ? "" : activeCategory;
   useEffect(() => {
     if (category && !activeCategory) setCategory("");
   }, [category, activeCategory]);
   const shown = bound.filter(
     (i) =>
-      (!activeCategory || i.category === activeCategory) &&
+      (!shownCategory || (cabinet ? cabinetCategory(i) : i.category) === shownCategory) &&
       `${i.name} ${i.description} ${i.category ?? ""} ${i.variants.map((v) => `${v.name} ${v.attributes.map((a) => `${a.name} ${a.value}`).join(" ")}`).join(" ")}`
         .toLocaleLowerCase()
         .includes(query.trim().toLocaleLowerCase()),
   );
+  const highlightedItem = cabinet
+    ? bound.find((item) => item.key === context.highlightKey)
+    : undefined;
+  const highlightedCategory = highlightedItem && cabinetCategory(highlightedItem);
+  const highlightedKey = highlightedItem?.key;
+  useEffect(() => {
+    if (highlightedCategory && highlightedKey) {
+      setCabinetSelections((previous) =>
+        new Map(previous).set(highlightedCategory, highlightedKey),
+      );
+    }
+  }, [highlightedCategory, highlightedKey]);
   const appearance = block.appearance;
   const boutique = appearance?.cardLayout === "BOUTIQUE";
   const rail =
@@ -740,7 +929,7 @@ function Catalog({
     const result = context.onAdd?.(item, undefined, 1, shopNow);
     if (result) setNotice(addMessage(item, result));
   }
-  const cards = shown.slice(0, limit).map((item) => {
+  const renderCard = (item: LandingCatalogItem) => {
     const purchasable = item.variants.filter((v) => v.isAvailable);
     const available = item.isAvailable && (!item.variants.length || purchasable.length > 0);
     const lowest = [...purchasable].sort(
@@ -748,19 +937,31 @@ function Catalog({
     )[0];
     return (
       <article
+        data-lp-motion="card"
         key={item.key}
+        data-lp-motion-key={item.key}
         id={`product-${item.sourceId}`}
         className={`lp-product ${context.highlightKey === item.key ? "lp-product-highlighted" : ""} ${boutique ? "lp-product-boutique" : ""} ${appearance?.cardLayout === "COMPACT" ? "lp-product-compact" : ""}`}
       >
         <div className="lp-product-image">
           {item.mediaUrls[0] && <AssetImage media={mediaFromUrl(item.mediaUrls[0], item.name)} />}
         </div>
-        <div className="lp-product-info">
-          <p style={textStyles.label} className="lp-eyebrow">
+        <div data-lp-motion="copy" className="lp-product-info">
+          <p style={textStyles.label} data-lp-motion="eyebrow" className="lp-eyebrow">
             {item.category}
           </p>
-          <h3 style={textStyles.heading}>{item.name}</h3>
-          {item.description && !boutique && <p style={textStyles.body}>{item.description}</p>}
+          {cabinet ? (
+            <h3 style={textStyles.heading}>{item.name}</h3>
+          ) : (
+            <BoutiqueHeading as="h3" data-lp-motion="heading" style={textStyles.heading}>
+              {item.name}
+            </BoutiqueHeading>
+          )}
+          {item.description && !boutique && (
+            <p data-lp-motion="copy" style={textStyles.body}>
+              {item.description}
+            </p>
+          )}
           {available && (
             <CatalogDiscountPrice
               typography={textStyles}
@@ -777,9 +978,13 @@ function Catalog({
               }
             />
           )}
-          {!available && <p style={textStyles.body}>Currently unavailable</p>}
+          {!available && (
+            <p data-lp-motion="copy" style={textStyles.body}>
+              Currently unavailable
+            </p>
+          )}
         </div>
-        <div className="lp-product-actions">
+        <div data-lp-motion="action" className="lp-product-actions">
           {showPurchaseAction ? (
             <button
               style={textStyles.label}
@@ -803,17 +1008,40 @@ function Catalog({
         </div>
       </article>
     );
-  });
+  };
+  const cabinetGroups = new Map<string, LandingCatalogItem[]>();
+  if (cabinet)
+    for (const item of shown) {
+      const key = cabinetCategory(item);
+      const group = cabinetGroups.get(key);
+      if (group) group.push(item);
+      else cabinetGroups.set(key, [item]);
+    }
+  const rackLayout = JSON.stringify([shownCategory, ...cabinetGroups.keys()]);
+  const replaceRacks = useBoutiqueRacks(catalogRoot, rackLayout);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Resubmit the pending filter after the rack controller is reset.
+  useLayoutEffect(() => {
+    if (!cabinet) return;
+    replaceRacks(displayedCategory === activeCategory
+      ? undefined
+      : () => setDisplayedCategory(activeCategory));
+  }, [cabinet, displayedCategory, activeCategory, replaceRacks, rackLayout, rackMotionOff, rackReplay]);
+  const cards = cabinet ? [] : shown.slice(0, limit).map(renderCard);
   return (
     <div
+      ref={catalogRoot}
       className={`lp-catalog ${appearance?.orderPresentation === "INLINE_SUMMARY" && enabled ? "lp-inline-order" : ""}`}
     >
       <div>
         <div className="lp-section-title">
-          <h2 style={textStyles.heading}>{block.content.heading}</h2>
-          <p style={textStyles.body}>{block.content.body}</p>
+          <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+            {block.content.heading}
+          </BoutiqueHeading>
+          <p data-lp-motion="copy" style={textStyles.body}>
+            {block.content.body}
+          </p>
         </div>
-        <label style={textStyles.label} className="lp-search">
+        <label style={textStyles.label} data-lp-motion="action" className="lp-search">
           Search collection
           <input
             style={textStyles.label}
@@ -831,6 +1059,7 @@ function Catalog({
             type="button"
             className="lp-clear-filters"
             onClick={() => {
+              searchInput.current?.focus({ preventScroll: true });
               setQuery("");
               setCategory("");
               setLimit(24);
@@ -839,23 +1068,38 @@ function Catalog({
             Clear filters
           </button>
         )}
-        {categories.length > 0 && (
-          <nav className="lp-categories" aria-label="Collection categories">
-            {["", ...categories].map((c) => (
+        {categories.size > 0 && (
+          <nav data-lp-motion="action" className="lp-categories" aria-label="Collection categories">
+            {[["", "All"] as const, ...categories].map(([value, label]) => (
               <button
                 style={textStyles.label}
                 type="button"
-                key={c}
-                aria-pressed={activeCategory === c}
-                onClick={() => setCategory(c)}
+                key={value}
+                aria-pressed={activeCategory === value}
+                onClick={() => setCategory(value)}
               >
-                {c || "All"}
+                {label}
               </button>
             ))}
           </nav>
         )}
         {shown.length ? (
-          rail ? (
+          cabinet ? (
+            <div className="lp-category-cabinets">
+              {[...cabinetGroups].map(([key, items]) => (
+                <BoutiqueCabinet
+                  key={key}
+                  category={categories.get(key) ?? "Collection"}
+                  items={items}
+                  renderCard={renderCard}
+                  selected={cabinetSelections.get(key)}
+                  onSelect={(itemKey) => {
+                    setCabinetSelections((previous) => new Map(previous).set(key, itemKey));
+                  }}
+                />
+              ))}
+            </div>
+          ) : rail ? (
             <Rail label="products" textStyle={textStyles.label}>
               {cards}
             </Rail>
@@ -865,13 +1109,13 @@ function Catalog({
             </div>
           )
         ) : (
-          <p style={textStyles.body} className="lp-empty" role="status">
+          <p style={textStyles.body} data-lp-motion="status" className="lp-empty" role="status">
             {bound.length
               ? "No matching items. Try another search or choose All."
               : "No products available right now."}
           </p>
         )}
-        {shown.length > limit && (
+        {!cabinet && shown.length > limit && (
           <button
             style={textStyles.label}
             type="button"
@@ -881,15 +1125,22 @@ function Catalog({
             Load more products ({shown.length - limit} remaining)
           </button>
         )}
-        <p style={textStyles.body} className="lp-announcement" role="status">
+        <p
+          style={textStyles.body}
+          data-lp-motion="status"
+          className="lp-announcement"
+          role="status"
+        >
           {notice}
         </p>
       </div>
       {appearance?.orderPresentation === "INLINE_SUMMARY" && enabled && context.inlineOrder && (
-        <aside className="lp-order-panel">{context.inlineOrder}</aside>
+        <aside data-lp-motion="copy" className="lp-order-panel">
+          {context.inlineOrder}
+        </aside>
       )}
       <Dialog open={Boolean(detail)} onOpenChange={(open) => !open && closeDetail()}>
-        <DialogContent
+        <LandingDialogContent
           className={`max-w-3xl ${STOREFRONT_PORTAL_CLASS} lp-template-${context.templateId ?? "custom"}`}
           style={landingThemeStyle(context.theme)}
           onCloseAutoFocus={(event) => {
@@ -905,10 +1156,10 @@ function Catalog({
             closeAction.current = "restore";
           }}
         >
-          <DialogTitle style={textStyles.heading}>
+          <DialogTitle data-lp-motion="heading" style={textStyles.heading}>
             {current?.name ?? "Item unavailable"}
           </DialogTitle>
-          <DialogDescription style={textStyles.body}>
+          <DialogDescription data-lp-motion="copy" style={textStyles.body}>
             {current?.description || "Product details and available options."}
           </DialogDescription>
           {current ? (
@@ -916,7 +1167,7 @@ function Catalog({
               {current.mediaUrls[0] && (
                 <AssetImage media={mediaFromUrl(current.mediaUrls[0], current.name)} />
               )}
-              <div>
+              <div data-lp-motion="copy">
                 {current.isAvailable &&
                 (!current.variants.length || current.variants.some((v) => v.isAvailable)) ? (
                   <CatalogDiscountPrice
@@ -938,7 +1189,9 @@ function Catalog({
                     }}
                   />
                 ) : (
-                  <p style={textStyles.body}>Currently unavailable</p>
+                  <p data-lp-motion="copy" style={textStyles.body}>
+                    Currently unavailable
+                  </p>
                 )}
                 {current.variants.length > 0 && (
                   <fieldset>
@@ -972,7 +1225,7 @@ function Catalog({
                       />
                     </label>
                     {context.cartPending && (
-                      <p style={textStyles.body} role="status">
+                      <p data-lp-motion="copy" style={textStyles.body} role="status">
                         Your order is being submitted. Please wait.
                       </p>
                     )}
@@ -1020,18 +1273,20 @@ function Catalog({
               </div>
             </div>
           ) : (
-            <p style={textStyles.body}>This product is no longer available.</p>
+            <p data-lp-motion="copy" style={textStyles.body}>
+              This product is no longer available.
+            </p>
           )}
-          <p style={textStyles.body} role="status">
+          <p data-lp-motion="copy" style={textStyles.body} role="status">
             {notice}
           </p>
-        </DialogContent>
+        </LandingDialogContent>
       </Dialog>
     </div>
   );
 }
 export function StorefrontBlock({ block, context }: { block: Block; context: StorefrontContext }) {
-  const { mode } = useLandingMotion();
+  const { mode, boutique } = useLandingMotion();
   const textStyles = landingTextStyles(block);
   if (block.type === "HEADER") return <Header block={block} context={context} />;
   if (block.type === "HERO") return <Hero block={block} context={context} />;
@@ -1042,11 +1297,25 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     const c = block.content;
     return (
       <div className="lp-contact">
-        <h2 style={textStyles.heading}>{c.heading}</h2>
-        {c.body && <p style={textStyles.body}>{c.body}</p>}
-        <div className="lp-contact-details">
-          {c.address && <p style={textStyles.body}>{c.address}</p>}
-          {c.hours && <p style={textStyles.body}>{c.hours}</p>}
+        <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+          {c.heading}
+        </BoutiqueHeading>
+        {c.body && (
+          <p data-lp-motion="copy" style={textStyles.body}>
+            {c.body}
+          </p>
+        )}
+        <div data-lp-motion={boutique ? "surface" : "copy"} className="lp-contact-details">
+          {c.address && (
+            <p data-lp-motion="copy" style={textStyles.body}>
+              {c.address}
+            </p>
+          )}
+          {c.hours && (
+            <p data-lp-motion="copy" style={textStyles.body}>
+              {c.hours}
+            </p>
+          )}
           {c.phone && (
             <a style={textStyles.body} href={`tel:${c.phone.replace(/[^+\d() .-]/g, "")}`}>
               {c.phone}
@@ -1058,7 +1327,7 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
             </a>
           )}
         </div>
-        <div className="lp-actions">
+        <div data-lp-motion="action" className="lp-actions">
           {[
             [c.facebookUrl, "Facebook"],
             [c.instagramUrl, "Instagram"],
@@ -1084,18 +1353,41 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         className={`lp-text ${block.appearance?.layout === "SPLIT" ? "lp-text-split" : ""}`}
         style={{ textAlign: block.content.alignment === "CENTER" ? "center" : undefined }}
       >
-        <h2 style={textStyles.heading}>{block.content.heading}</h2>
-        <p style={{ whiteSpace: "pre-line", ...textStyles.body }}>{block.content.body}</p>
+        <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+          {block.content.heading}
+        </BoutiqueHeading>
+        <p data-lp-motion="copy" style={{ whiteSpace: "pre-line", ...textStyles.body }}>
+          {block.content.body}
+        </p>
       </div>
     );
   if (block.type === "CTA")
     return (
       <div className={`lp-cta ${block.appearance?.layout === "SPLIT" ? "lp-cta-split" : ""}`}>
+        {boutique && (
+          <BoutiqueCollage
+            images={
+              (
+                context.sections
+                  .flatMap((s) => s.components)
+                  .find((c) => c.type === "HERO" && c.enabled)?.content as
+                  | Extract<Block, { type: "HERO" }>["content"]
+                  | undefined
+              )?.stripMedia
+                ?.slice(0, 4)
+                .map((asset) => <AssetImage key={asset.url} media={{ ...asset, alt: "" }} />) ?? []
+            }
+          />
+        )}
         <div>
-          <h2 style={textStyles.heading}>{block.content.heading}</h2>
-          <p style={textStyles.body}>{block.content.body}</p>
+          <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+            {block.content.heading}
+          </BoutiqueHeading>
+          <p data-lp-motion="copy" style={textStyles.body}>
+            {block.content.body}
+          </p>
         </div>
-        <div className="lp-actions">
+        <div data-lp-motion="action" className="lp-actions">
           <StorefrontAction
             label={block.content.buttonLabel}
             href={block.content.buttonUrl}
@@ -1107,10 +1399,17 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     );
   if (block.type === "FEATURES") {
     const cards = block.content.items.map((i) => (
-      <article key={i.id}>
-        <Icon icon={i.icon} style={{ width: 50, height: 50 }} />
-        <h3 style={textStyles.heading}>{i.title}</h3>
-        <p style={textStyles.body}>{i.body}</p>
+      <article data-lp-motion="card" key={i.id} data-lp-motion-key={i.id}>
+        <span data-lp-motion="icon">
+          <Icon icon={i.icon} style={{ width: 50, height: 50 }} />
+        </span>
+        <span className="lp-boutique-rule" data-lp-motion="rule" aria-hidden="true" />
+        <BoutiqueHeading as="h3" data-lp-motion="heading" style={textStyles.heading}>
+          {i.title}
+        </BoutiqueHeading>
+        <p data-lp-motion="copy" style={textStyles.body}>
+          {i.body}
+        </p>
         {i.action && (
           <StorefrontAction {...i.action} theme={context.theme} textStyle={textStyles.label} />
         )}
@@ -1118,7 +1417,9 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     ));
     return cards.length ? (
       <div className="lp-features">
-        <h2 style={textStyles.heading}>{block.content.heading}</h2>
+        <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+          {block.content.heading}
+        </BoutiqueHeading>
         {block.appearance?.layout === "RAIL" ? (
           <Rail label="features" textStyle={textStyles.label}>
             {cards}
@@ -1128,7 +1429,7 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         )}
       </div>
     ) : mode === "EDIT" ? (
-      <p style={textStyles.body} className="lp-empty">
+      <p style={textStyles.body} data-lp-motion="status" className="lp-empty">
         Add features in the inspector.
       </p>
     ) : null;
@@ -1136,21 +1437,29 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
   if (block.type === "SHOWCASE")
     return block.content.items.length ? (
       <div className="lp-showcase">
-        <h2 style={textStyles.heading}>{block.content.heading}</h2>
-        <p style={textStyles.body}>{block.content.body}</p>
+        <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+          {block.content.heading}
+        </BoutiqueHeading>
+        <p data-lp-motion="copy" style={textStyles.body}>
+          {block.content.body}
+        </p>
         <div
           className={`lp-showcase-grid ${block.appearance?.layout === "OFFERING_PATHS" ? "lp-offering-paths" : ""}`}
         >
           {block.content.items.map((i, index) => (
-            <article key={i.id}>
+            <article data-lp-motion="card" key={i.id} data-lp-motion-key={i.id}>
               {block.appearance?.showNumbers && (
-                <span style={textStyles.label} className="lp-number">
+                <span style={textStyles.label} data-lp-motion="eyebrow" className="lp-number">
                   {String(index + 1).padStart(2, "0")}
                 </span>
               )}
               {i.media && <AssetImage media={i.media} />}
-              <h3 style={textStyles.heading}>{i.title}</h3>
-              <p style={textStyles.body}>{i.body}</p>
+              <BoutiqueHeading as="h3" data-lp-motion="heading" style={textStyles.heading}>
+                {i.title}
+              </BoutiqueHeading>
+              <p data-lp-motion="copy" style={textStyles.body}>
+                {i.body}
+              </p>
               <dl>
                 {i.attributes.map((a) => (
                   <div key={`${a.label}:${a.value}`}>
@@ -1159,7 +1468,7 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
                   </div>
                 ))}
               </dl>
-              <div className="lp-actions">
+              <div data-lp-motion="action" className="lp-actions">
                 {i.actions.map((a, j) => (
                   <StorefrontAction
                     // biome-ignore lint/suspicious/noArrayIndexKey: These stateless actions have no entry ID and may share a target.
@@ -1176,7 +1485,7 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         </div>
       </div>
     ) : mode === "EDIT" ? (
-      <p style={textStyles.body} className="lp-empty">
+      <p style={textStyles.body} data-lp-motion="status" className="lp-empty">
         Add your offerings in the inspector.
       </p>
     ) : null;
@@ -1190,10 +1499,12 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         e.author.trim(),
     );
     const cards = entries.map((e) => (
-      <figure key={e.id} className="lp-testimonial">
+      <figure data-lp-motion="card" key={e.id} data-lp-motion-key={e.id} className="lp-testimonial">
         {e.thumbnail && <AssetImage media={e.thumbnail} />}
-        <blockquote style={textStyles.body}>{e.quote}</blockquote>
-        <figcaption style={textStyles.body}>
+        <blockquote data-lp-motion="copy" style={textStyles.body}>
+          {e.quote}
+        </blockquote>
+        <figcaption data-lp-motion="copy" style={textStyles.body}>
           {e.author}
           {e.rating && (
             <span style={textStyles.label} role="img" aria-label={`${e.rating} out of 5 stars`}>
@@ -1205,7 +1516,9 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     ));
     return entries.length ? (
       <div>
-        <h2 style={textStyles.heading}>{block.content.heading}</h2>
+        <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+          {block.content.heading}
+        </BoutiqueHeading>
         {block.content.displayMode === "RAIL" ? (
           <Rail label="testimonials" textStyle={textStyles.label}>
             {cards}
@@ -1215,7 +1528,7 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         )}
       </div>
     ) : mode === "EDIT" ? (
-      <p style={textStyles.body} className="lp-empty">
+      <p style={textStyles.body} data-lp-motion="status" className="lp-empty">
         Add genuine customer testimonials. Empty testimonials are hidden on your public page.
       </p>
     ) : null;
@@ -1223,16 +1536,20 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
   if (block.type === "FAQ")
     return block.content.items.length ? (
       <div className="lp-faq">
-        <h2 style={textStyles.heading}>{block.content.heading}</h2>
+        <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+          {block.content.heading}
+        </BoutiqueHeading>
         {block.content.items.map((i) => (
-          <details key={i.id}>
+          <details data-lp-motion="card" key={i.id} data-lp-motion-key={i.id}>
             <summary style={textStyles.heading}>{i.question}</summary>
-            <p style={textStyles.body}>{i.answer}</p>
+            <p data-lp-motion="copy" style={textStyles.body}>
+              {i.answer}
+            </p>
           </details>
         ))}
       </div>
     ) : mode === "EDIT" ? (
-      <p style={textStyles.body} className="lp-empty">
+      <p style={textStyles.body} data-lp-motion="status" className="lp-empty">
         Add questions and answers in the inspector.
       </p>
     ) : null;
@@ -1246,7 +1563,9 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
     ));
     return media.length ? (
       <div className="lp-gallery">
-        <h2 style={textStyles.heading}>{block.content.heading}</h2>
+        <BoutiqueHeading as="h2" data-lp-motion="heading" style={textStyles.heading}>
+          {block.content.heading}
+        </BoutiqueHeading>
         {block.appearance?.layout === "RAIL" ? (
           <Rail label="gallery images" textStyle={textStyles.label}>
             {pictures}
@@ -1260,7 +1579,7 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
         )}
       </div>
     ) : mode === "EDIT" ? (
-      <p style={textStyles.body} className="lp-empty">
+      <p style={textStyles.body} data-lp-motion="status" className="lp-empty">
         Add gallery images in the inspector.
       </p>
     ) : null;
@@ -1268,13 +1587,13 @@ export function StorefrontBlock({ block, context }: { block: Block; context: Sto
   if (block.type === "FOOTER")
     return (
       <footer className="lp-footer">
-        <p style={textStyles.body} className="lp-footer-statement">
+        <p style={textStyles.body} data-lp-motion="copy" className="lp-footer-statement">
           {block.content.statement}
         </p>
-        <p style={textStyles.heading} className="lp-footer-brand">
+        <p style={textStyles.heading} data-lp-motion="heading" className="lp-footer-brand">
           {block.content.brand}
         </p>
-        <nav aria-label="Footer navigation">
+        <nav data-lp-motion="action" aria-label="Footer navigation">
           {block.content.links.map((a) => (
             <a
               style={textStyles.label}

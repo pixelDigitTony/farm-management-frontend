@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import pack from "@/lib/landing-page/assets.json";
 import type { LandingBackgroundState } from "@/lib/landing-page/theme";
 import type { BackgroundSettings } from "@/types/landing-page";
-import { useLandingMotion } from "./motion/LandingMotion";
+import { useLandingMotion, useMotionScope } from "./motion/LandingMotion";
 import { ResponsiveImage } from "./ResponsiveImage";
 export function LandingBackground({
   settings,
@@ -35,6 +35,7 @@ function BackgroundVisual({
   const root = useRef<HTMLDivElement>(null),
     host = useRef<HTMLDivElement>(null);
   const { mode, off } = useLandingMotion();
+  useMotionScope(root);
   const [loaded, setLoaded] = useState(false);
   const [posterState, setPosterState] = useState<"loading" | "ready" | "fallback">("loading");
   const callback = useRef(onVisualStateChange);
@@ -137,12 +138,14 @@ function BackgroundVisual({
   return (
     <div
       ref={root}
+      data-lp-motion-scope=""
       className="lp-background"
       aria-hidden="true"
       style={{ background: settings?.color }}
     >
       {url && (
         <ResponsiveImage
+          data-lp-motion={backgroundMotion === "OFF" ? undefined : "heroMedia"}
           mobileSrc={
             settings?.mode === "THREE_D" ? scene?.mobilePoster : (settings?.image?.mobileUrl ?? url)
           }

@@ -10,6 +10,7 @@ export type PreviewPayload = {
   mode: RenderMode;
   selectedId?: string;
   motionOff?: boolean;
+  motionReplay?: number;
 };
 export function PreviewFrame({
   payload,
