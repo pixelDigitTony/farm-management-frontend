@@ -280,6 +280,54 @@ describe("landing builder initial variant selection", () => {
     expect(screen.getByLabelText("Previewed variant")).toHaveTextContent("Live shop");
   });
 
+  it("replaces availability with a submission conflict and checks a different subdomain", async () => {
+    apiClient.sessionUserStore.set({
+      id: "owner",
+      name: "Owner",
+      email: "owner@example.test",
+      phone: "",
+      role: 0,
+      roleName: "Owner",
+      status: "ACTIVE",
+      isApproved: true,
+      emailVerified: true,
+      isHighestRole: true,
+      businessName: "Farm shop",
+    });
+    vi.spyOn(apiClient, "api").mockImplementation(async (path, options) => {
+      if (path.startsWith("/landing-page/subdomains/availability?")) return { status: "AVAILABLE" };
+      if (path === "/landing-page/pages" && options?.method === "POST")
+        throw new apiClient.ApiError("This subdomain is already taken", 409, "SUBDOMAIN_TAKEN");
+      throw new Error(`Unexpected request: ${path}`);
+    });
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Create landing page" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Create landing page" }));
+    const slug = dialog.getByRole("textbox", { name: "Subdomain" });
+    const create = dialog.getByRole("button", { name: "Create page" });
+    fireEvent.change(dialog.getByRole("textbox", { name: "Page name" }), {
+      target: { value: "New page" },
+    });
+    fireEvent.change(slug, { target: { value: "new-page" } });
+    expect(await dialog.findByText("Available", { exact: true })).toBeVisible();
+    expect(create).toBeEnabled();
+    fireEvent.click(create);
+    expect(await dialog.findByText("This subdomain is already taken")).toBeVisible();
+    expect(dialog.queryByText("Available", { exact: true })).not.toBeInTheDocument();
+    expect(
+      dialog.queryByRole("button", { name: "Reload template details" }),
+    ).not.toBeInTheDocument();
+    expect(create).toBeDisabled();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Page name" }), {
+      target: { value: "Different name" },
+    });
+    expect(create).toBeDisabled();
+    fireEvent.change(slug, { target: { value: "another-page" } });
+    expect(create).toBeDisabled();
+    expect(await dialog.findByText("Available", { exact: true })).toBeVisible();
+    expect(create).toBeEnabled();
+  });
+
   it("saves pending changes before the back arrow returns to the page list", async () => {
     apiClient.sessionUserStore.set({
       id: "owner",

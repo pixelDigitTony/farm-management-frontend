@@ -2,16 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { getPublicSiteUrl } from "@/lib/public-site";
 
+const takenMessage = "This subdomain is already taken";
+
 export function SubdomainField({
   value,
   onChange,
   pageId,
   onReady,
+  taken = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   pageId?: string;
   onReady: (ready: boolean) => void;
+  taken?: boolean;
 }) {
   const [status, setStatus] = useState("");
   const [retry, setRetry] = useState(0);
@@ -45,7 +49,7 @@ export function SubdomainField({
               ? "This page already uses this address"
               : result.status === "RESERVED"
                 ? "This subdomain is reserved"
-                : "This subdomain is already taken",
+                : takenMessage,
         );
         ready.current(allowed);
       } catch {
@@ -69,17 +73,19 @@ export function SubdomainField({
           maxLength={60}
           required
           onChange={(e) => {
+            const slug = e.target.value.toLowerCase().trim();
+            if (slug === value) return;
             ready.current(false);
-            onChange(e.target.value.toLowerCase().trim());
+            onChange(slug);
           }}
         />
       </label>
       <p className="break-all text-xs text-stone-500">
         {getPublicSiteUrl(value.trim().toLowerCase() || "your-page")}
       </p>
-      <p role="status" aria-live="polite" className="text-sm">
-        {status}
-        {status.startsWith("Could not") && (
+      <p role="status" aria-live="polite" className={taken ? "text-sm text-red-700" : "text-sm"}>
+        {taken ? takenMessage : status}
+        {!taken && status.startsWith("Could not") && (
           <button
             type="button"
             className="lb-text-button ml-2"

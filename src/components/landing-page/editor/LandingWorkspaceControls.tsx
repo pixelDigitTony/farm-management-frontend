@@ -55,10 +55,11 @@ export function LandingWorkspaceControls({
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [available, setAvailable] = useState(false);
+  const [subdomainTaken, setSubdomainTaken] = useState(false);
   const [destination, setDestination] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [startingTemplate, setStartingTemplate] = useState("farm-and-market");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error>();
   const overwriteChoice = useRef<HTMLInputElement>(null);
   const operationKey = useRef(crypto.randomUUID());
   const submission = useRef(false);
@@ -77,12 +78,15 @@ export function LandingWorkspaceControls({
       : undefined;
   const saveUnavailable =
     saved.isLoading || saved.isError || (overwrite ? !target : Boolean(matchingTemplate));
+  const needsSubdomain = dialog === "create" || dialog === "clone";
+  const subdomainUnavailable = needsSubdomain && (!available || subdomainTaken);
   const open = (kind: NonNullable<typeof dialog>) => {
     operationKey.current = crypto.randomUUID();
-    setError("");
+    setError(undefined);
     setName(kind === "clone" ? `${page?.name ?? page?.siteTitle ?? "Page"} copy` : "");
     setSlug("");
     setAvailable(false);
+    setSubdomainTaken(false);
     setOverwrite(kind === "save" && Boolean(linkedTemplateId));
     setDestination(kind === "save" ? (linkedTemplateId ?? "") : "");
     setDialog(kind);
@@ -91,7 +95,7 @@ export function LandingWorkspaceControls({
     setDestination(id);
     if (dialog === "library")
       setName(templates.find((template) => template._id === id)?.name ?? "");
-    setError("");
+    setError(undefined);
     operationKey.current = crypto.randomUUID();
   }
   function changeSaveMode(overwrite: boolean, id = "") {
@@ -102,15 +106,19 @@ export function LandingWorkspaceControls({
     if (submission.current) return;
     submission.current = true;
     setSubmitting(true);
-    setError("");
+    setError(undefined);
     await run(async () => {
       try {
         await task();
         setDialog(undefined);
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "This action failed");
-        if (cause instanceof ApiError && cause.code === "TEMPLATE_NAME_TAKEN") {
-          void saved.refetch();
+        if (needsSubdomain && cause instanceof ApiError && cause.code === "SUBDOMAIN_TAKEN") {
+          setSubdomainTaken(true);
+        } else {
+          setError(cause instanceof Error ? cause : new Error("This action failed"));
+          if (cause instanceof ApiError && cause.code === "TEMPLATE_NAME_TAKEN") {
+            void saved.refetch();
+          }
         }
         throw cause;
       }
@@ -120,7 +128,7 @@ export function LandingWorkspaceControls({
   }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (dialog === "save" && saveUnavailable) return;
+    if (subdomainUnavailable || (dialog === "save" && saveUnavailable)) return;
     await execute(async () => {
       const current = latestDraft();
       if (dialog === "create" || dialog === "clone") {
@@ -372,7 +380,7 @@ export function LandingWorkspaceControls({
                     maxLength={dialog === "create" || dialog === "clone" ? 120 : 80}
                     onChange={(e) => {
                       setName(e.target.value);
-                      setError("");
+                      setError(undefined);
                       operationKey.current = crypto.randomUUID();
                     }}
                   />
@@ -394,14 +402,17 @@ export function LandingWorkspaceControls({
                   </Button>
                 </div>
               )}
-              {(dialog === "create" || dialog === "clone") && (
+              {needsSubdomain && (
                 <SubdomainField
                   value={slug}
                   onChange={(value) => {
                     setSlug(value);
+                    setSubdomainTaken(false);
+                    setError(undefined);
                     operationKey.current = crypto.randomUUID();
                   }}
                   onReady={setAvailable}
+                  taken={subdomainTaken}
                 />
               )}
               {dialog === "create" && (
@@ -411,6 +422,7 @@ export function LandingWorkspaceControls({
                     value={startingTemplate}
                     onChange={(e) => {
                       setStartingTemplate(e.target.value);
+                      setError(undefined);
                       operationKey.current = crypto.randomUUID();
                     }}
                   >
@@ -443,18 +455,25 @@ export function LandingWorkspaceControls({
               )}
               {error && (
                 <p role="alert" className="text-sm text-red-700">
-                  {error}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      operationKey.current = crypto.randomUUID();
-                      void saved.refetch();
-                    }}
-                  >
-                    Reload template details
-                  </Button>
+                  {error.message}
+                  {(dialog === "save" ||
+                    dialog === "library" ||
+                    (dialog === "create" &&
+                      startingTemplate.startsWith("saved:") &&
+                      error instanceof ApiError &&
+                      error.status === 404)) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        operationKey.current = crypto.randomUUID();
+                        void saved.refetch();
+                      }}
+                    >
+                      Reload template details
+                    </Button>
+                  )}
                 </p>
               )}
               <div className="flex flex-wrap justify-end gap-2">
@@ -471,7 +490,7 @@ export function LandingWorkspaceControls({
                   }
                   disabled={
                     locked ||
-                    ((dialog === "create" || dialog === "clone") && !available) ||
+                    subdomainUnavailable ||
                     (dialog === "library" && !target) ||
                     (dialog === "save" && saveUnavailable)
                   }
