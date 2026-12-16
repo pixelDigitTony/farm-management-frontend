@@ -14,6 +14,7 @@ export const landingFontRegistry = {
   MONTSERRAT: { name: "Montserrat", fallback: "sans-serif" },
   LORA: { name: "Lora", fallback: "serif" },
   PLAYFAIR_DISPLAY: { name: "Playfair Display", fallback: "serif" },
+  FRAUNCES: { name: "Fraunces", fallback: "serif" },
   OSWALD: { name: "Oswald", fallback: "sans-serif" },
   ROBOTO_MONO: { name: "Roboto Mono", fallback: "monospace" },
 } satisfies Record<LandingFontFamily, { name: string; fallback: string }>;

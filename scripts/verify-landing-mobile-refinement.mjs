@@ -139,13 +139,13 @@ try {
             const images = [];
             images.push(await qaScreenshot(page, `${template}-${width}-hero`));
             const metrics = await page.evaluate(() => {
-              const action = document.querySelector(".lp-hero .lp-actions a, .lp-boutique-hero .lp-actions a");
+              const action = document.querySelector(".lp-hero .lp-actions a, .lp-boutique-hero .lp-actions a, .lp-lookbook .lp-actions a, .lp-farm-hero-actions a");
               const r = action?.getBoundingClientRect();
-              const hero = document.querySelector(".lp-hero, .lp-boutique-hero");
+              const hero = document.querySelector(".lp-hero, .lp-boutique-hero, .lp-lookbook, .lp-farm-hero");
               return { viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth, primaryAction: r ? { top: r.top, bottom: r.bottom, width: r.width, height: r.height } : null, titleCount: document.querySelectorAll(".lp-storefront h1").length, heroHeight: hero?.getBoundingClientRect().height };
             });
             // Escape is an inquiry preset with an offerings showcase, not a catalog.
-            const collection = page.locator(".lp-catalog, .lp-showcase").first();
+            const collection = page.locator(".lp-catalog, .lp-showcase, .lp-farm-featured").first();
             await collection.scrollIntoViewIfNeeded();
             await collection.evaluate((el) => { const r = el.getBoundingClientRect(); scrollBy(0, r.top - 70); });
             images.push(await qaScreenshot(page, `${template}-${width}-catalog`));
@@ -157,16 +157,16 @@ try {
           });
           if (width === 390) await qaCheck(`${template}-primary-action-in-opening`, "§4.4 standard primary action visible at 390×844", async () => {
             await page.evaluate(() => scrollTo(0, 0));
-            const box = await page.locator(".lp-hero .lp-actions a, .lp-boutique-hero .lp-actions a").first().boundingBox();
+            const box = await page.locator(".lp-hero .lp-actions a, .lp-boutique-hero .lp-actions a, .lp-lookbook .lp-actions a, .lp-farm-hero-actions a").first().boundingBox();
             qaExpect(box && box.y >= 0 && box.y + box.height <= 844, "Primary action below the initial viewport", box);
             return box;
           });
-          if (width === 704 && template === "everyday-boutique") await qaCheck("boutique-704-composition", "§4.4 four strip photos and two compact product columns at 704px", async () => {
+          if (width === 704 && template === "everyday-boutique") await qaCase(makeQaState(template,{revision:4}),{width,height:1000}, async ({page}) => qaCheck("boutique-704-composition", "§4.4 four strip photos and two compact product columns at 704px", async () => {
             const metrics = await page.evaluate(() => { const cards = [...document.querySelectorAll(".lp-product")].slice(0, 2).map((el) => el.getBoundingClientRect()); return { stripPhotos: document.querySelectorAll(".lp-strip img").length, cards: cards.map((r) => ({ x: r.x, y: r.y, width: r.width })) }; });
             qaExpect(metrics.stripPhotos === 4, "Expected four tablet strip photos", metrics);
             qaExpect(metrics.cards.length === 2 && Math.abs(metrics.cards[0].y - metrics.cards[1].y) < 4, "Expected two tablet product columns", metrics);
             return metrics;
-          });
+          }));
         }
         await page.setViewportSize({ width: 390, height: 844 });
         await qaCheck(`${template}-document-a11y`, "§6 full-document automated accessibility", async () => { const violations = await qaA11y(page); await writeFile(path.join(qaOutput, `${template}-a11y.json`), JSON.stringify(violations, null, 2)); qaExpect(violations.length === 0, "Full document axe violations", violations); return { violations }; });
@@ -196,7 +196,9 @@ try {
       });
     });
 
-    for (const template of qaTemplateIds) await qaCase(makeQaState(template), {}, async ({ page, state }) => {
+    // Keep exercising portal checkout for saved Farm pages. Revision 4 uses
+    // the inline receipt covered by the pending submission case below.
+    for (const template of qaTemplateIds) await qaCase(makeQaState(template, template === "farm-and-market" ? {revision:3} : {}), {}, async ({ page, state }) => {
       await qaCheck(`${template}-navigation-focus-theme`, "§4.2 keyboard navigation close restores focus and theme", async () => {
         const opener = page.getByRole("button", { name: "Open navigation", exact: true });
         await opener.focus(); await page.keyboard.press("Enter");
@@ -436,7 +438,7 @@ try {
       await qaCase(state, {}, async ({ page }) => {
         await qaCheck(`${template}-${missing}-background-readable`, "§4.4 and §4.5 readable legacy/missing/failed hero fallback", async () => {
           await qaScreenshot(page, `${template}-${missing}-background`);
-          const result = await page.locator(".lp-hero h1").evaluate((el) => {
+          const result = await page.locator(".lp-hero h1, .lp-farm-hero h1").evaluate((el) => {
             const rgb = (color) => [...color.matchAll(/[\d.]+/g)].map((match) => Number(match[0]));
             const luminance = (color) => rgb(color).slice(0, 3).map((v) => v / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
             let ancestor = el; let background = "rgb(255, 255, 255)";
@@ -466,7 +468,7 @@ try {
         await qaCard(page).getByRole("button", { name: "View details", exact: true }).click();
         await page.getByRole("dialog").getByRole("link", { name: "Contact us", exact: true }).click();
         qaExpect(await page.getByRole("dialog").count() === 0, "Contact action left details dialog open");
-        qaExpect(await page.evaluate(() => document.querySelector("#contact")?.contains(document.activeElement)), "Contact destination was not focused");
+        await page.waitForFunction(() => document.querySelector("#contact")?.contains(document.activeElement));
       });
     });
     await qaCase(makeQaState("editorial-studio"), {}, async ({ page }) => {
@@ -497,12 +499,23 @@ try {
           await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
           await qaScreenshot(page, `${template}-320-text-200`);
           const result = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, rootFontSize: getComputedStyle(document.documentElement).fontSize }));
-          qaExpect(result.scrollWidth <= result.width + 1, "Text enlargement causes page overflow", result); return result;
+          qaExpect(result.scrollWidth <= result.width + 1, "Text enlargement causes page overflow", result);
+          if(template==="farm-and-market"){
+            const layout=await page.locator(".lp-farm-hero").evaluate(hero=>{
+              const cta=hero.querySelector(".lp-farm-hero-actions a").getBoundingClientRect();
+              const art=hero.querySelector(".lp-farm-valley").getBoundingClientRect();
+              return {ctaBottom:cta.bottom,artTop:art.top,ctaWidth:cta.width,left:cta.left,right:cta.right};
+            });
+            qaExpect(layout.ctaBottom<=layout.artTop+5 && layout.left>=-1 && layout.right<=321,"Enlarged hero action overlaps farm artwork or overflows", layout);
+            await page.locator(".lp-farm-hero-actions a").click();
+            qaExpect(await page.locator(".lp-farm-featured").isVisible(),"Market link unavailable at 200% text");
+          }
+          return result;
         });
       });
     }
     await qaCase(makeQaState("farm-and-market"), {}, async ({ page, state }) => {
-      await qaAddPlain(page);
+      await page.locator(".lp-farm-add").first().click();
       await page.getByRole("button", { name: "Review and place order", exact: true }).click();
       await page.getByLabel("First name", { exact: true }).fill("QA Pending Customer");
       await page.getByLabel("Last name", { exact: true }).fill("Customer");
@@ -511,9 +524,9 @@ try {
       await qaCheck("pending-order-rejects-add", "§4.1/4.3 pending submission cannot announce or accept additions", async () => {
         const requested = page.waitForRequest((request) => request.url().endsWith("/orders") && request.method() === "POST");
         await page.getByRole("button", { name: "Place order", exact: true }).click(); await requested;
-        const add = qaCard(page, 4).getByRole("button", { name: "Add to cart", exact: true });
-        if (await add.isEnabled()) await add.click();
-        const notice = await page.locator(".lp-announcement").innerText();
+        const add = page.locator(".lp-farm-counter").last().locator(".lp-farm-add");
+        qaExpect(await add.isDisabled(), "Farm Add still enabled during submission");
+        const notice = await page.locator(".lp-farm-market-flow > [role=status]").innerText();
         const stored = await page.evaluate(({ businessId, pageId }) => JSON.parse(localStorage.getItem(`miss-v-cart:${businessId}:${pageId}`) ?? "[]"), { businessId: state.businessId, pageId: state.pageId });
         qaExpect(stored.length === 1 && stored[0].quantity === 1, "Pending attempt changed submitted cart", stored);
         qaExpect(!notice.includes("Fixture product 04 added to cart"), "Rejected pending add announces success", { notice });

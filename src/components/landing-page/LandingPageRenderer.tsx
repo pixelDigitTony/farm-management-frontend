@@ -25,6 +25,7 @@ import {
 } from "./motion/LandingMotion";
 import "./storefront.css";
 import "./boutique.css";
+import "./farm-market.css";
 
 export {
   contrastingButtonText,

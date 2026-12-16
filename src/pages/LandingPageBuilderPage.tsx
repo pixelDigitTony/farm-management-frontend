@@ -1778,13 +1778,13 @@ export function LandingPageBuilderPage() {
                     <InspectorSelect
                       label="Motion style"
                       value={draft.theme.motionStyle ?? "STANDARD"}
-                      values={["STANDARD", "BOUTIQUE_LOOKBOOK"]}
+                      values={["STANDARD", "BOUTIQUE_LOOKBOOK", "FARM_MARKET"]}
                       onChange={(value) =>
                         commit({
                           ...draft,
                           theme: {
                             ...draft.theme,
-                            motionStyle: value as "STANDARD" | "BOUTIQUE_LOOKBOOK",
+                            motionStyle: value as "STANDARD" | "BOUTIQUE_LOOKBOOK" | "FARM_MARKET",
                           },
                         })
                       }
@@ -1818,7 +1818,10 @@ export function LandingPageBuilderPage() {
                             ...(draft.template?.id === "everyday-boutique" ||
                             draft.theme.motionStyle === "BOUTIQUE_LOOKBOOK"
                               ? { motionStyle: "BOUTIQUE_LOOKBOOK", motionLevel: "EXPRESSIVE" }
-                              : { motionLevel: "SUBTLE" }),
+                              : draft.template?.id === "farm-and-market" ||
+                                  draft.theme.motionStyle === "FARM_MARKET"
+                                ? { motionStyle: "FARM_MARKET", motionLevel: "EXPRESSIVE" }
+                                : { motionLevel: "SUBTLE" }),
                           },
                           sections: draft.sections.map((section) => ({
                             ...section,

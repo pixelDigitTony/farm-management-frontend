@@ -94,6 +94,7 @@ export function useLandingMotion() {
   return {
     ...context,
     boutique: context.style === "BOUTIQUE_LOOKBOOK" && !section && !block.settings,
+    farmMarket: context.style === "FARM_MARKET",
     owner: block.owner,
     off:
       context.off ||
@@ -176,7 +177,7 @@ export function useMotionScope(scopeRef: React.RefObject<HTMLElement | null>, id
     const { seen } = history.current;
 
     function register(element: HTMLElement) {
-      if (element.closest("[data-boutique-owned]")) return;
+      if (element.closest("[data-boutique-owned], [data-farm-owned]")) return;
       const role = element.dataset.lpMotion as MotionRole;
       if (!Object.hasOwn(motionRoles, role)) return;
       if (boutique && role === "action" && element.querySelector('[data-lp-motion="surface"]'))
@@ -406,9 +407,9 @@ function MotionTargets({
   cue?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const { boutique, owner } = useLandingMotion();
+  const { boutique, farmMarket, owner } = useLandingMotion();
   useMotionScope(root, identity);
-  if (cue && boutique) return null;
+  if (cue && (boutique || farmMarket)) return null;
   return (
     <div
       ref={root}

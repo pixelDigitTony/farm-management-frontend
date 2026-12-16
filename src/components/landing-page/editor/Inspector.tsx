@@ -19,6 +19,11 @@ import type {
   MotionSettings,
 } from "@/types/landing-page";
 import { CategoryBindingEditor } from "./CategoryBindingEditor";
+import {
+  FarmCategoryDesignsInspector,
+  FarmHeroPinsInspector,
+  FarmMarketStyleInspector,
+} from "./FarmMarketInspector";
 import { TypographyInspector } from "./TypographyInspector";
 
 const fieldName = (key: string) =>
@@ -59,7 +64,7 @@ const options: Record<string, string[]> = {
   depth: ["BACKGROUND", "SUBJECT", "FOREGROUND"],
   panelPlacement: ["OVERLAP", "BELOW"],
   orderPresentation: ["DEFAULT", "INLINE_SUMMARY"],
-  cardLayout: ["STANDARD", "COMPACT", "BOUTIQUE"],
+  cardLayout: ["STANDARD", "COMPACT", "BOUTIQUE", "OVERHEAD_MARKET"],
 };
 export function InspectorField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -655,6 +660,7 @@ function StructuredFields({
               "focalPoint",
               "sourceType",
               "sourceId",
+              "mapPins",
               ...(mediaKey ? [mediaKey] : []),
               ...(hasCatalogBinding ? ["catalogRef"] : []),
               ...(ctx.v2 && ["CATALOG", "MENU", "TESTIMONIALS"].includes(ctx.blockType)
@@ -957,10 +963,12 @@ export function BlockInspector({
         ...("categoryBinding" in block.content
           ? { categoryBinding: block.content.categoryBinding }
           : {}),
+        ...("mapPins" in block.content ? { mapPins: block.content.mapPins } : {}),
       },
     } as LandingPageComponent);
   const content = { ...block.content } as Record<string, unknown>;
   delete content.categoryBinding;
+  delete content.mapPins;
   if (draft.schemaVersion === 2 && block.type === "HERO") {
     content.stripMedia ??= [];
     content.layers ??= [];
@@ -989,13 +997,29 @@ export function BlockInspector({
       {tab === "Content" && (
         <>
           {(block.type === "CATALOG" || block.type === "MENU") && (
-            <CategoryBindingEditor
-              key={block.id}
-              block={block}
-              variantId={draft._id}
-              onChange={onChange}
-            />
+            <>
+              <CategoryBindingEditor
+                key={block.id}
+                block={block}
+                variantId={draft._id}
+                onChange={onChange}
+              />
+              {draft.schemaVersion === 2 && block.appearance?.cardLayout === "OVERHEAD_MARKET" && (
+                <FarmCategoryDesignsInspector block={block} catalog={catalog} onChange={onChange} />
+              )}
+            </>
           )}
+          {draft.schemaVersion === 2 &&
+            block.type === "HERO" &&
+            (draft.theme.motionStyle === "FARM_MARKET" ||
+              block.appearance?.layout === "LANDSCAPE_BANNER") && (
+              <FarmHeroPinsInspector
+                block={block}
+                sections={draft.sections}
+                catalog={catalog}
+                onChange={onChange}
+              />
+            )}
           <label className="lb-checkbox">
             <input
               type="checkbox"
@@ -1116,7 +1140,7 @@ export function BlockInspector({
                         ...block,
                         appearance: {
                           ...block.appearance,
-                          cardLayout: v as "STANDARD" | "COMPACT" | "BOUTIQUE",
+                          cardLayout: v as "STANDARD" | "COMPACT" | "BOUTIQUE" | "OVERHEAD_MARKET",
                         },
                       })
                     }
@@ -1179,6 +1203,9 @@ export function BlockInspector({
                     Products with options use “Choose options”. Catalog and inquiry pages use “View
                     details”.
                   </p>
+                  {block.appearance?.cardLayout === "OVERHEAD_MARKET" && (
+                    <FarmMarketStyleInspector block={block} catalog={catalog} onChange={onChange} />
+                  )}
                 </>
               )}
               {block.type === "SHOWCASE" && (

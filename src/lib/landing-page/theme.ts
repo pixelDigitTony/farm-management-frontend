@@ -43,15 +43,25 @@ export function landingThemeStyle(theme: LandingPageTheme): LandingThemeStyle {
     "--lp-display":
       theme.motionStyle === "BOUTIQUE_LOOKBOOK" && theme.displayFont === "DISPLAY_CONDENSED"
         ? '"Landing Oswald", Impact, sans-serif'
-        : fonts[theme.displayFont ?? "LEGACY"],
+        : theme.motionStyle === "FARM_MARKET" && theme.displayFont === "EDITORIAL_SERIF"
+          ? '"Landing Fraunces", Georgia, serif'
+          : fonts[theme.displayFont ?? "LEGACY"],
     "--lp-body":
-      theme.bodyFont === "SYSTEM" ? "system-ui, sans-serif" : "var(--font-sans), sans-serif",
+      theme.bodyFont === "SYSTEM"
+        ? "system-ui, sans-serif"
+        : theme.motionStyle === "FARM_MARKET"
+          ? '"Landing Manrope", var(--font-sans), sans-serif'
+          : "var(--font-sans), sans-serif",
     "--lp-max": `${theme.contentMaxWidth ?? 1280}px`,
     "--lp-action-ink": landingActionInk(theme.primaryColor),
     "--lp-button-radius":
       theme.buttonStyle === "PILL" ? "999px" : theme.buttonStyle === "SQUARE" ? "2px" : "8px",
     fontFamily:
-      theme.bodyFont === "SYSTEM" ? "system-ui, sans-serif" : "var(--font-sans), sans-serif",
+      theme.bodyFont === "SYSTEM"
+        ? "system-ui, sans-serif"
+        : theme.motionStyle === "FARM_MARKET"
+          ? '"Landing Manrope", var(--font-sans), sans-serif'
+          : "var(--font-sans), sans-serif",
     background: theme.backgroundColor,
     color: theme.textColor,
   };

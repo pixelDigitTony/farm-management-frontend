@@ -2,6 +2,11 @@ import type * as v from "valibot";
 import type {
   actionTargetSchema,
   backgroundSchema,
+  farmDepartmentSchema,
+  farmMapPinSchema,
+  farmProductCropSchema,
+  farmRotisserieSchema,
+  farmVessels,
   landingPageCommerceSettingsSchema,
   landingPageComponentSchema,
   landingPageSectionSchema,
@@ -34,6 +39,11 @@ export type MediaAsset = v.InferOutput<typeof mediaAssetSchema>;
 export type MotionSettings = v.InferOutput<typeof motionSchema>;
 export type BackgroundSettings = v.InferOutput<typeof backgroundSchema>;
 export type ActionTarget = v.InferOutput<typeof actionTargetSchema>;
+export type FarmVessel = (typeof farmVessels)[number];
+export type FarmDepartmentBinding = v.InferOutput<typeof farmDepartmentSchema>;
+export type FarmProductCrop = v.InferOutput<typeof farmProductCropSchema>;
+export type FarmRotisserieConfig = v.InferOutput<typeof farmRotisserieSchema>;
+export type FarmMapPin = v.InferOutput<typeof farmMapPinSchema>;
 export type TemplateId =
   | "bold-market"
   | "editorial-studio"

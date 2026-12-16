@@ -1575,6 +1575,9 @@
   }
 }
 @media (min-width: 640px) and (max-width: 767px) {
+  .lp-template-bold-market .lp-hero-poster .lp-layer-foreground {
+    right: max(-8%, calc(50% - 50vw));
+  }
   .lp-section:not(.lp-padding-none) {
     padding-left: 24px;
     padding-right: 24px;

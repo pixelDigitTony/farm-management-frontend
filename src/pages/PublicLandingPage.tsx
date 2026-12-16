@@ -297,9 +297,18 @@ function LandingStorefront({ slug }: { slug: string }) {
             candidate.sourceType === line.sourceType && candidate.sourceId === line.sourceId,
         );
         const variant = item?.variants.find((candidate) => candidate.variantId === line.variantId);
-        if (!item || (line.variantId && !variant)) return { ...line, unavailable: true };
+        if (!item || (line.variantId && !variant))
+          return { ...line, pack: undefined, unavailable: true };
         const price = effectivePrice(variant ?? item, now, item.discount);
+        const pack = item.description?.split("·", 1)[0]?.trim();
         return {
+          pack:
+            pack &&
+            /^\d+(?:[.,]\d+)?\s*(?:kg|g|lb|oz|ml|l|packs?|pcs?|pieces?|bundles?|bunch(?:es)?)$/i.test(
+              pack,
+            )
+              ? pack
+              : undefined,
           ...line,
           unitPrice: price,
           originalPrice: Number((variant ?? item).originalPrice ?? price),
@@ -753,7 +762,26 @@ function LandingStorefront({ slug }: { slug: string }) {
     }
   }
 
+  const farmBasket =
+    page.data?.variant.theme.motionStyle === "FARM_MARKET" &&
+    page.data.variant.sections?.some(
+      (s) =>
+        s.enabled &&
+        s.components.some((c) => c.enabled && c.type === "HEADER" && c.content.showCart),
+    ) &&
+    page.data.variant.sections?.some(
+      (s) =>
+        s.enabled &&
+        s.components.some(
+          (c) =>
+            c.enabled &&
+            (c.type === "CATALOG" || c.type === "MENU") &&
+            c.appearance?.cardLayout === "OVERHEAD_MARKET" &&
+            c.appearance.orderPresentation === "INLINE_SUMMARY",
+        ),
+    );
   const barVisible =
+    !farmBasket &&
     mobile &&
     cartCount > 0 &&
     Boolean(
@@ -983,7 +1011,7 @@ function LandingStorefront({ slug }: { slug: string }) {
     setAtPayment(false);
     setCheckout(true);
   }
-  const barAvailable = mobile && commerce.orderingEnabled && cartCount > 0;
+  const barAvailable = !farmBasket && mobile && commerce.orderingEnabled && cartCount > 0;
   const showBar = barVisible;
   const themeStyle = landingThemeStyle(page.data.variant.theme);
   const refreshWarning = page.isError ? (
@@ -994,21 +1022,67 @@ function LandingStorefront({ slug }: { slug: string }) {
       </Button>
     </div>
   ) : null;
+  const farmHeader = sections
+    .filter((section) => section.enabled)
+    .flatMap((section) => section.components)
+    .find((block) => block.type === "HEADER" && block.enabled);
+  const receiptTitle =
+    farmHeader?.type === "HEADER"
+      ? [farmHeader.content.brand, farmHeader.content.tagline].filter(Boolean).join(" ")
+      : page.data.siteTitle;
   const inlineOrder = inline ? (
     <div className="space-y-5">
-      <h3 data-lp-motion="heading">Shopping cart summary</h3>
-      <p role="status" className="text-sm">
-        {cartCount
-          ? `${cartCount} items in your cart`
-          : "Your cart is empty. Choose from the collection."}
-      </p>
+      {farmBasket ? (
+        <div className="lp-farm-ticket">
+          <h3 data-lp-motion="heading">{receiptTitle || "Order summary"}</h3>
+          <span role="status">
+            {cartCount} item{cartCount === 1 ? "" : "s"}
+          </span>
+        </div>
+      ) : (
+        <>
+          <h3 data-lp-motion="heading">Shopping cart summary</h3>
+          <p role="status" className="text-sm">
+            {cartCount
+              ? `${cartCount} item${cartCount === 1 ? "" : "s"} in your cart`
+              : "Your cart is empty. Choose from the collection."}
+          </p>
+        </>
+      )}
+      {farmBasket && !cartCount && !success && (
+        <p>Your basket is empty. Choose a product to get started.</p>
+      )}
       {pricedCart.map((line) => (
-        <div key={line.key} data-lp-motion="card" className="border-b pb-4 text-sm">
-          <strong>{line.name}</strong>
-          {line.variantName && <p>{line.variantName}</p>}
-          <p>{formatPeso(line.unitPrice)} each</p>
+        <div
+          key={line.key}
+          data-lp-motion="card"
+          className={`border-b pb-4 text-sm ${farmBasket ? "lp-farm-line" : ""}`}
+        >
+          {farmBasket && (
+            <strong className="float-right ml-2">
+              {formatPeso(line.unitPrice * line.quantity)}
+            </strong>
+          )}
+          {farmBasket ? (
+            <div className="lp-farm-line-name">
+              <strong>{line.name}</strong>
+              {line.variantName && <p>{line.variantName}</p>}
+              <small>
+                {line.pack && `${line.pack} · `}
+                {formatPeso(line.unitPrice)} each
+              </small>
+            </div>
+          ) : (
+            <>
+              <strong>{line.name}</strong>
+              {line.variantName && <p>{line.variantName}</p>}
+              <p>{formatPeso(line.unitPrice)} each</p>
+            </>
+          )}
           {line.unavailable && <p role="alert">Unavailable — remove this item</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div
+            className={farmBasket ? "lp-farm-quantity" : "mt-2 flex flex-wrap items-center gap-2"}
+          >
             <Button
               size="icon"
               variant="outline"
@@ -1028,17 +1102,30 @@ function LandingStorefront({ slug }: { slug: string }) {
             >
               +
             </Button>
+            {!farmBasket && (
+              <Button
+                variant="ghost"
+                disabled={order.isPending}
+                onClick={() => changeQuantity(line.key, 0)}
+              >
+                Remove
+              </Button>
+            )}
+          </div>
+          {farmBasket && (
             <Button
               variant="ghost"
+              className="lp-farm-remove"
+              aria-label={`Remove ${line.name}`}
               disabled={order.isPending}
               onClick={() => changeQuantity(line.key, 0)}
             >
               Remove
             </Button>
-          </div>
+          )}
         </div>
       ))}
-      <p className="flex justify-between">
+      <p className={farmBasket ? "lp-farm-total" : "flex justify-between"}>
         <strong>Subtotal</strong>
         <strong>{formatPeso(cartTotal)}</strong>
       </p>
@@ -1090,7 +1177,7 @@ function LandingStorefront({ slug }: { slug: string }) {
           {checkingPrices ? "Checking prices…" : "Review and place order"}
         </Button>
       )}
-      {contact && (
+      {contact && !farmBasket && (
         <div id={contactSection?.id} className="border-t pt-5" data-lp-motion-section="">
           {contactSection?.anchor && contactSection.anchor !== contactSection.id && (
             <span id={contactSection.anchor} />
@@ -1186,9 +1273,9 @@ function LandingStorefront({ slug }: { slug: string }) {
         onOpenCart={openCart}
         onPublicDialogChange={setPublicDialogOpen}
         inlineOrder={inlineOrder}
-        contactBlockId={commerce.contactBlockId}
+        contactBlockId={farmBasket ? undefined : commerce.contactBlockId}
       />
-      {commerce.orderingEnabled && (page.data.catalogItems?.length ?? 0) > 0 && (
+      {!farmBasket && commerce.orderingEnabled && (page.data.catalogItems?.length ?? 0) > 0 && (
         <button
           type="button"
           className={`hidden md:flex fixed bottom-5 z-40 items-center gap-3 rounded-full px-5 py-3 font-bold shadow-2xl ${commerce.cartButtonPosition === "BOTTOM_LEFT" ? "left-5" : "right-5"}`}

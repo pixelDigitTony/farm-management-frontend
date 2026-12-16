@@ -11,9 +11,11 @@ import {
   qaTemplateIds,
 } from "./landing-mobile-qa-fixtures.mjs";
 
-const output = fileURLToPath(
-  new URL("../../design/landing-motion-coverage-2026-11-14/evidence/", import.meta.url),
-);
+const output = process.argv.includes("--local")
+  ? "test-results/landing-motion"
+  : fileURLToPath(
+      new URL("../../design/landing-motion-coverage-2026-11-14/evidence/", import.meta.url),
+    );
 await mkdir(output, { recursive: true });
 const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
 const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
@@ -166,9 +168,14 @@ try {
       try {
         // This suite verifies the generic motion contract; Boutique revision 5 has
         // line masks and cabinets covered by verify-boutique-motion.mjs.
+        // The custom Farm clock is covered by verify-farm-market.mjs.
         const state = makeQaState(
           template === "legacy" ? "bold-market" : template,
-          template === "everyday-boutique" ? { revision: 4 } : {},
+          template === "everyday-boutique"
+            ? { revision: 4 }
+            : template === "farm-and-market"
+              ? { revision: 3 }
+              : {},
         );
         populate(state, template);
         await installQaRoutes(context, state, origin);
@@ -314,7 +321,7 @@ try {
   assert.equal(observedTypes.size, 14, [...observedTypes].sort().join(", "));
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   try {
-    const state = makeQaState("farm-and-market");
+    const state = makeQaState("farm-and-market", { revision: 3 });
     // Public fixtures exercise Load more with 30 items. Drafts accept 24 explicit references.
     for (const block of state.variant.sections.flatMap((section) => section.components)) {
       if (block.type === "CATALOG")

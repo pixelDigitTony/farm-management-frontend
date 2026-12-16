@@ -59,6 +59,7 @@ const json = JSON.stringify({ assets, scenes }, null, 2) + "\n";
 await writeFile(path.join(root, "src/lib/landing-page/assets.json"), json);
 await writeFile(path.join(backend, "src/services/landing-assets.json"), json);
 const publicRoot = path.join(root, "public/landing-assets");
+const farmStoryboardAssets = path.join(workspace, "design/farm-market-chillers/storyboard/assets");
 const { default: sharp } = await import(
   pathToFileURL(createRequire(path.join(backend, "package.json")).resolve("sharp")).href
 );
@@ -68,17 +69,60 @@ for (const [id, file] of Object.entries({
   "editorial-studio": "02-editorial-studio",
   "architectural-escape": "03-architectural-escape",
   "everyday-boutique": "04-boutique-classic",
-  "farm-and-market": "05-farm-and-market",
-  "farm-and-market-ordering": "05-farm-and-market-ordering",
 })) {
   await sharp(path.join(workspace, "design/landing-builder-2026-10-08/images", file + ".png"))
     .resize({ width: 960, withoutEnlargement: true })
     .webp({ quality: 82 })
     .toFile(path.join(publicRoot, "previews", id + ".webp"));
 }
+for (const [name, scene] of Object.entries({
+  "farm-and-market": "desktop-farm",
+  "farm-and-market-ordering": "desktop-featured",
+  "farm-and-market-mobile": "phone-farm",
+})) {
+  await sharp(path.join(workspace, "design/farm-market-chillers/scrollcraft/lab", scene + ".png"))
+    .resize({ width: 960, withoutEnlargement: true })
+    .webp({ quality: 87 })
+    .toFile(path.join(publicRoot, "previews", name + ".webp"));
+}
 await mkdir(path.join(publicRoot, "models"), { recursive: true });
 await cp(path.join(pack, "web"), path.join(publicRoot, "web"), { recursive: true });
 await cp(path.join(pack, "icons"), path.join(publicRoot, "icons"), { recursive: true });
+await mkdir(path.join(publicRoot, "web/farm-and-market"), { recursive: true });
+// Bound transfer sizes for customer devices while keeping transparent frames
+// at approximately twice the largest rendered width. Retain the original
+// turn sheet dimensions, which define the 6 × 10 frame sampling grid.
+for (const [file, width] of Object.entries({
+  "valley.webp": 1680,
+  "valley-phone.webp": 800,
+  "hearth.webp": 1440,
+  "seasoning.webp": 768,
+  "frame-board.webp": 924,
+  "frame-tray.webp": 924,
+  "frame-bilao.webp": 680,
+})) {
+  await sharp(path.join(farmStoryboardAssets, file))
+    .resize({ width, withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toFile(path.join(publicRoot, "web/farm-and-market", file));
+}
+for (const file of ["paper.svg", "lechon-poster.webp", "lechon-turn.webp"]) {
+  await copyFile(
+    path.join(farmStoryboardAssets, file),
+    path.join(publicRoot, "web/farm-and-market", file),
+  );
+}
+await mkdir(path.join(root, "public/landing-fonts/fraunces"), { recursive: true });
+for (const file of [
+  "fraunces-latin-full-normal.woff2",
+  "fraunces-latin-full-italic.woff2",
+  "LICENSE",
+]) {
+  await copyFile(
+    path.join(farmStoryboardAssets, "fonts", file),
+    path.join(root, "public/landing-fonts/fraunces", file),
+  );
+}
 await cp(
   path.join(root, "node_modules/three/examples/jsm/libs/draco/gltf"),
   path.join(publicRoot, "draco"),
@@ -86,4 +130,6 @@ await cp(
 );
 for (const b of manifest.backgrounds)
   await copyFile(path.join(pack, b.glb), path.join(publicRoot, "models", path.basename(b.glb)));
-console.log("Synced validated schema, 36 responsive assets and 5 scene models.");
+console.log(
+  "Synced validated schema, responsive assets, Farm & Market assets, Fraunces fonts, and 5 scene models.",
+);

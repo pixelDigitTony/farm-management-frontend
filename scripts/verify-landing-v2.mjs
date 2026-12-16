@@ -54,7 +54,11 @@ const catalog = [
     price: 0,
     variants: [],
   },
-].map((i) => ({ ...i, key: `${i.sourceType}:${i.sourceId}` }));
+].map((i) => ({
+  ...i,
+  categoryId: i.category === "Essentials" ? "647f1f77bcf86cd799439011" : "647f1f77bcf86cd799439012",
+  key: `${i.sourceType}:${i.sourceId}`,
+}));
 const variants = landingTemplates.map((t, i) => ({
   _id: `variant${i}`,
   createdAt: "2026-10-11T00:00:00Z",
@@ -114,6 +118,16 @@ await context.route("**/*", async (route) => {
         businessName: "Demo merchant",
         permissions: ["landing-page:view", "landing-page:edit"],
       },
+    });
+  if (path.endsWith("/landing-page/categories"))
+    return send({
+      items: catalog.slice(0, 2).map((i) => ({
+        _id: i.categoryId,
+        name: i.category,
+        sourceType: i.sourceType,
+        total: catalog.filter((c) => c.categoryId === i.categoryId).length,
+        activeNow: 1,
+      })),
     });
   if (path.endsWith("/landing-page/templates"))
     return send({ templates: landingTemplates, schemaVersion: 2 });
@@ -303,6 +317,29 @@ try {
   results.reset = true;
   await page.getByLabel("Variant", { exact: true }).selectOption("variant1");
   await frame.getByRole("heading", { name: "Make it your own.", exact: true }).waitFor();
+  const farmVariantId = variants.find((v) => v.template.id === "farm-and-market")._id;
+  await page.getByLabel("Variant", { exact: true }).selectOption(farmVariantId);
+  await frame.locator(".lp-farm-featured").waitFor();
+  await page
+    .getByRole("button", { name: "Product catalog · Featured products", exact: true })
+    .click({ timeout: 6500 });
+  await page.getByRole("tab", { name: "Content", exact: true }).click();
+  await page.getByLabel("Essentials counter design").selectOption("BASKET", { timeout: 6000 });
+  await frame.locator(".lp-farm-stall .lp-farm-bilao").first().waitFor();
+  await page.getByRole("tab", { name: "Style", exact: true }).click();
+  await page.getByLabel("Product photo framing mode").selectOption("FIT", { timeout: 6000 });
+  await page.locator(".lp-farm-crop-preview .lp-farm-bilao.lp-farm-whole").waitFor();
+  await frame.locator(".lp-farm-stall .lp-farm-bilao.lp-farm-whole").first().waitFor();
+  await page.waitForTimeout(1450);
+  const farmDoc = variants.find((v) => v._id === farmVariantId);
+  const savedMarket = farmDoc.sections
+    .flatMap((s) => s.components)
+    .find((c) => c.type === "CATALOG");
+  assert.equal(savedMarket.appearance.farmDepartments[0].vessel, "BASKET");
+  assert(savedMarket.appearance.farmProductCrops[0].fit);
+  assert(savedMarket.appearance.farmProductCrops[0].sourceKey);
+  assert.equal(safeParse(landingPageVariantUpdateSchema, farmDoc).success, true);
+  results.farmFramePreviewAndSave = true;
   await page.getByLabel("Variant", { exact: true }).selectOption("variant0");
   await frame.getByRole("heading", { name: "Good things. Great taste.", exact: true }).waitFor();
   results.variantSwitch = true;
@@ -498,16 +535,16 @@ try {
   await page.goto(`${url}/site/demo-store`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.getByRole("button", { name: "Add to cart", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Add Everyday collection/ }).click();
   await page.getByRole("button", { name: "Add one Everyday collection" }).click();
-  assert.match(await page.locator(".lp-order-panel").innerText(), /798\.00/);
+  assert.match(await page.locator(".lp-farm-receipt").innerText(), /798\.00/);
   await page.getByRole("button", { name: "Review and place order" }).click();
   await page.getByLabel("First name", { exact: true }).fill("Test");
   await page.getByLabel("Last name", { exact: true }).fill("Customer");
   await page.getByLabel("Mobile number", { exact: true }).fill("09171234567");
   await page.getByRole("button", { name: "Delivery", exact: true }).click();
   await page.getByLabel("Delivery address").fill("Isolated test address");
-  assert.match(await page.locator(".lp-order-panel form").innerText(), /818\.00/);
+  assert.match(await page.locator(".lp-farm-receipt form").innerText(), /818\.00/);
   failOrder = true;
   await page.getByRole("button", { name: "Place order", exact: true }).click();
   await page.getByText("Simulated order failure", { exact: true }).waitFor();
@@ -516,7 +553,7 @@ try {
   assert.equal(orderBodies[0].idempotencyKey, orderBodies[1].idempotencyKey);
   assert.equal(orderBodies[1].items[0].quantity, 2);
   results.inlineCheckoutRetry = true;
-  await page.getByRole("button", { name: "Add to cart", exact: true }).first().click();
+  await page.getByRole("button", { name: /^Add Everyday collection/ }).click();
   await page.getByRole("button", { name: "Review and place order" }).waitFor();
   results.orderSuccessReset = true;
   published = structuredClone(variants[2]);

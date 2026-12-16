@@ -28,6 +28,7 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   for (const [template, width, method] of [
     ["farm-and-market", 1440, "GCASH"],
+    ["farm-and-market", 390, "GCASH"],
     ["everyday-boutique", 390, "PAYMAYA"],
     ["bold-market", 360, "BANK_TRANSFER"],
     ["editorial-studio", 390, "GCASH"],
@@ -92,10 +93,15 @@ try {
       return route.fulfill({ status: 404, json: {} });
     });
     await page.goto(`${origin}/site/${state.slug}`);
-    await page.getByRole("button", { name: "Add to cart", exact: true }).first().click();
+    if (template === "farm-and-market") await page.locator(".lp-farm-add").first().click();
+    else await page.getByRole("button", { name: "Add to cart", exact: true }).first().click();
     const inline = page.getByRole("button", { name: "Review and place order", exact: true });
     const checkout = page.getByRole("button", { name: "Continue to checkout", exact: true });
-    if (width >= 768 && (await inline.isVisible()) && !(await checkout.isVisible()))
+    if (
+      (width >= 768 || template === "farm-and-market") &&
+      (await inline.isVisible()) &&
+      !(await checkout.isVisible())
+    )
       await inline.click();
     else {
       if (!(await checkout.isVisible())) {

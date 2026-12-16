@@ -38,10 +38,22 @@ import {
   scrollGeometry,
   verticalRoot,
 } from "../motion/motion-runtime";
+import { useBoutiqueRacks } from "../motion/useBoutiqueRacks";
 import { ResponsiveImage } from "../ResponsiveImage";
 import { BoutiqueCabinet } from "./BoutiqueCabinet";
-import { useBoutiqueRacks } from "../motion/useBoutiqueRacks";
 import { BoutiqueHero } from "./BoutiqueHero";
+import { FarmHero } from "./FarmHero";
+import { FarmMarketCatalog, FarmSunMark } from "./FarmMarketCatalog";
+import {
+  boundMarketItems,
+  FARM_SEARCH_EVENT,
+  farmCategoryAnchorId,
+  farmCategoryGroupKey,
+  farmDirectoryAnchorId,
+  farmKitchenAnchorId,
+  farmOrderAnchorId,
+  kitchenTarget,
+} from "./farm-market-frames";
 
 export type StorefrontContext = {
   theme: LandingPageTheme;
@@ -309,6 +321,242 @@ function Header({
   }
   const c = block.content;
   const textStyles = landingTextStyles(block);
+  const { farmMarket } = useLandingMotion();
+  const headerRef = useRef<HTMLElement>(null);
+  const [activeAnchor, setActiveAnchor] = useState<string>();
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const root = header?.closest<HTMLElement>(".lp-storefront");
+    if (!farmMarket || !header || !root) return;
+    const measure = () =>
+      root.style.setProperty("--farm-header-height", `${header.offsetHeight + 1}px`);
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(header);
+    const scroller = verticalRoot(header);
+    const stopTracking = observeScroll(header, scroller, () => {
+      const rect = header.getBoundingClientRect();
+      const bottom =
+        scroller === document.scrollingElement
+          ? innerHeight
+          : scroller.getBoundingClientRect().bottom;
+      const line = rect.bottom + (bottom - rect.bottom) * 0.35;
+      const current = [...root.querySelectorAll<HTMLElement>("[data-farm-owned]")].find((scene) => {
+        const bounds = scene.getBoundingClientRect();
+        return bounds.top <= line && bounds.bottom > line;
+      });
+      setActiveAnchor(
+        current?.dataset.farmOwned === "spit" ? current.nextElementSibling?.id : current?.id,
+      );
+    });
+    return () => {
+      stopTracking();
+      observer?.disconnect();
+      root.style.removeProperty("--farm-header-height");
+    };
+  }, [farmMarket]);
+  const hasCollection = context.sections.some(
+    (section) =>
+      section.enabled &&
+      section.components.some(
+        (item) => item.enabled && (item.type === "CATALOG" || item.type === "MENU"),
+      ),
+  );
+  if (farmMarket) {
+    const marketBlock = context.sections
+      .filter((section) => section.enabled)
+      .flatMap((section) => section.components)
+      .find(
+        (component): component is Extract<Block, { type: "CATALOG" | "MENU" }> =>
+          component.enabled &&
+          (component.type === "CATALOG" || component.type === "MENU") &&
+          component.appearance?.cardLayout === "OVERHEAD_MARKET",
+      );
+    const dynamicLinks: Array<{ label: string; href: string; anchorId?: string }> = [];
+    if (marketBlock) {
+      const boundItems = boundMarketItems(marketBlock, context.catalogItems);
+      if (boundItems.length && marketBlock.appearance?.showDirectory !== false) {
+        const anchorId = farmDirectoryAnchorId(marketBlock.id);
+        dynamicLinks.push({ label: "Market", href: "#" + anchorId, anchorId });
+      }
+      const seen = new Set<string>();
+      for (const item of boundItems) {
+        const key = farmCategoryGroupKey(item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const anchorId = farmCategoryAnchorId(marketBlock.id, key);
+        dynamicLinks.push({
+          label: item.category || "Collection",
+          href: `#${anchorId}`,
+          anchorId,
+        });
+      }
+      if (kitchenTarget(marketBlock, boundItems)) {
+        const kitchenAnchor = farmKitchenAnchorId(marketBlock.id);
+        dynamicLinks.push({ label: "Lechon", href: `#${kitchenAnchor}`, anchorId: kitchenAnchor });
+      }
+    }
+    const hasItems = dynamicLinks.length > 0;
+    const desktopLinks =
+      dynamicLinks.length > 0
+        ? dynamicLinks.filter(
+            (link) => link.anchorId !== farmKitchenAnchorId(marketBlock?.id ?? ""),
+          )
+        : c.navigation.map((a) => ({
+            label: a.label,
+            href: actionHref(a.target),
+            anchorId: a.target.kind === "SECTION" ? a.target.sectionId : undefined,
+          }));
+    const drawerLinks =
+      dynamicLinks.length > 0
+        ? dynamicLinks
+        : c.navigation.map((a) => ({
+            label: a.label,
+            href: actionHref(a.target),
+            anchorId: a.target.kind === "SECTION" ? a.target.sectionId : undefined,
+          }));
+    return (
+      <header
+        ref={headerRef}
+        className={`lp-farm-header${desktopLinks.length > 4 || desktopLinks.reduce((n, l) => n + l.label.length, 0) > 48 || c.brand.length > 24 ? " is-compact" : ""}`}
+        data-farm-owned="header"
+      >
+        <a
+          className="lp-farm-brand"
+          href={`#${context.sections.find((s) => s.enabled)?.id ?? block.id}`}
+          aria-label={`${c.brand} home`}
+        >
+          {c.logo ? (
+            <AssetImage media={c.logo} eager />
+          ) : (
+            <>
+              <FarmSunMark />
+              <span>
+                <span style={textStyles.heading}>{c.brand}</span>
+                {c.tagline && <small style={textStyles.body}>{c.tagline}</small>}
+              </span>
+            </>
+          )}
+        </a>
+        {desktopLinks.length > 0 && (
+          <nav className="lp-farm-nav" aria-label="Market departments">
+            {desktopLinks.map((link) => (
+              <a
+                style={textStyles.label}
+                key={`${link.href}:${link.label}`}
+                href={link.href}
+                aria-current={
+                  activeAnchor && activeAnchor === link.anchorId ? "location" : undefined
+                }
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+        )}
+        <div className="lp-farm-tools">
+          {c.messagingUrl && (
+            <a className="lp-farm-icon-btn" href={c.messagingUrl} aria-label="Message the merchant">
+              <Icon icon="solar:chat-round-linear" />
+            </a>
+          )}
+          {c.showSearch && (marketBlock ? hasItems : hasCollection) && (
+            <button
+              style={textStyles.label}
+              type="button"
+              className="lp-farm-icon-btn"
+              aria-label="Search market"
+              onClick={() => {
+                if (marketBlock) {
+                  window.dispatchEvent(
+                    new CustomEvent(FARM_SEARCH_EVENT, { detail: { blockId: marketBlock.id } }),
+                  );
+                } else {
+                  const search = document.querySelector<HTMLInputElement>(
+                    ".lp-storefront [data-lp-search]",
+                  );
+                  search?.scrollIntoView({ block: "center" });
+                  search?.focus();
+                }
+              }}
+            >
+              <Icon icon="solar:magnifer-linear" />
+            </button>
+          )}
+          {c.showCart && context.goal === "SHOP" && context.onOpenCart && (
+            <button
+              style={textStyles.label}
+              type="button"
+              className="lp-farm-basket-btn"
+              onClick={(event) => {
+                if (
+                  marketBlock &&
+                  context.inlineOrder &&
+                  marketBlock.appearance?.orderPresentation === "INLINE_SUMMARY"
+                ) {
+                  focusDestination(farmOrderAnchorId(marketBlock.id), event.currentTarget);
+                } else context.onOpenCart?.();
+              }}
+              aria-label={`Open basket, ${context.cartCount ?? 0} items`}
+            >
+              <Icon icon="solar:bag-4-linear" />
+              <span>Basket</span>
+              <b>{context.cartCount ?? 0}</b>
+            </button>
+          )}
+          {drawerLinks.length > 0 && (
+            <button
+              style={textStyles.label}
+              type="button"
+              className="lp-farm-icon-btn lp-farm-menu-btn"
+              aria-label="Open navigation"
+              onClick={(event) => {
+                opener.current = event.currentTarget;
+                setMenuOpen(true);
+              }}
+            >
+              ☰
+            </button>
+          )}
+        </div>
+        <Dialog open={open} onOpenChange={setMenuOpen}>
+          <LandingDialogContent
+            className={`${STOREFRONT_PORTAL_CLASS} lp-template-${context.templateId ?? "custom"}`}
+            style={landingThemeStyle(context.theme)}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (destination.current) focusDestination(destination.current, opener.current);
+              else if (opener.current?.isConnected) opener.current.focus();
+              destination.current = null;
+            }}
+          >
+            <DialogTitle style={textStyles.heading}>{c.brand}</DialogTitle>
+            <DialogDescription style={textStyles.body}>
+              {c.tagline || "Explore the market"}
+            </DialogDescription>
+            <nav className="lp-drawer-nav" aria-label="Mobile navigation">
+              {drawerLinks.map((link) => (
+                <a
+                  style={textStyles.label}
+                  key={`${link.href}:${link.label}`}
+                  href={link.href}
+                  onClick={(event) => {
+                    if (link.anchorId) {
+                      event.preventDefault();
+                      destination.current = link.anchorId;
+                    }
+                    setMenuOpen(false);
+                  }}
+                >
+                  {link.label}
+                </a>
+              ))}
+            </nav>
+          </LandingDialogContent>
+        </Dialog>
+      </header>
+    );
+  }
   return (
     <header className="lp-header">
       {c.navigation.length > 0 && (
@@ -450,7 +698,7 @@ function Hero({
   const textStyles = landingTextStyles(block);
   const layout = block.appearance?.layout ?? "LEGACY";
   const Heading = context.primaryHero ? "h1" : "h2";
-  const { off, preset, boutique } = useLandingMotion();
+  const { off, preset, boutique, farmMarket } = useLandingMotion();
   const backgroundKey = JSON.stringify(context.background ?? null);
   const activeBackground = useRef({ key: backgroundKey, revision: 0 });
   if (activeBackground.current.key !== backgroundKey)
@@ -495,6 +743,18 @@ function Hero({
       />
     </div>
   );
+  if (layout === "LANDSCAPE_BANNER" && farmMarket)
+    return (
+      <FarmHero
+        block={block}
+        primaryHero={context.primaryHero}
+        sections={context.sections}
+        catalogItems={context.catalogItems}
+        headingStyle={textStyles.heading}
+        bodyStyle={textStyles.body}
+        labelStyle={textStyles.label}
+      />
+    );
   if (layout === "PHOTO_STRIP" && boutique)
     return (
       <BoutiqueHero
@@ -843,19 +1103,7 @@ function Catalog({
     },
     [context.registerDialog, block.id],
   );
-  const refs =
-    block.type === "CATALOG"
-      ? block.content.catalogItemRefs.map((r) => `${r.sourceType}:${r.sourceId}`)
-      : block.content.menuItemIds.map((id) => `MENU_ITEM:${id}`);
-  const bound = context.catalogItems.filter(
-    (i) =>
-      (block.type !== "MENU" || i.sourceType === "MENU_ITEM") &&
-      i.effectiveActive !== false &&
-      (block.content.categoryBinding
-        ? block.content.categoryBinding.mode === "ALL_CATEGORIES" ||
-          block.content.categoryBinding.categoryIds.includes(i.categoryId ?? "")
-        : !refs.length || refs.includes(i.key)),
-  );
+  const bound = boundMarketItems(block, context.catalogItems);
   const now = useCatalogPricingClock(bound.map((i) => i.discount));
   const categories = new Map<string, string>();
   if (cabinet) {
@@ -864,9 +1112,12 @@ function Catalog({
     for (const item of bound) if (item.category) categories.set(item.category, item.category);
   }
   const activeCategory = categories.has(category) ? category : "";
-  const shownCategory = cabinet && categories.has(displayedCategory)
-    ? displayedCategory
-    : cabinet ? "" : activeCategory;
+  const shownCategory =
+    cabinet && categories.has(displayedCategory)
+      ? displayedCategory
+      : cabinet
+        ? ""
+        : activeCategory;
   useEffect(() => {
     if (category && !activeCategory) setCategory("");
   }, [category, activeCategory]);
@@ -890,7 +1141,19 @@ function Catalog({
     }
   }, [highlightedCategory, highlightedKey]);
   const appearance = block.appearance;
+  const overheadMarket = appearance?.cardLayout === "OVERHEAD_MARKET";
   const boutique = appearance?.cardLayout === "BOUTIQUE";
+  const firstOverheadId = overheadMarket
+    ? context.sections
+        .filter((s) => s.enabled)
+        .flatMap((s) => s.components)
+        .find(
+          (c) =>
+            c.enabled &&
+            (c.type === "CATALOG" || c.type === "MENU") &&
+            c.appearance?.cardLayout === "OVERHEAD_MARKET",
+        )?.id
+    : undefined;
   const rail =
     appearance?.layout === "RAIL" ||
     (!appearance?.layout && !boutique && block.content.displayMode === "HORIZONTAL");
@@ -1022,10 +1285,194 @@ function Catalog({
   // biome-ignore lint/correctness/useExhaustiveDependencies: Resubmit the pending filter after the rack controller is reset.
   useLayoutEffect(() => {
     if (!cabinet) return;
-    replaceRacks(displayedCategory === activeCategory
-      ? undefined
-      : () => setDisplayedCategory(activeCategory));
-  }, [cabinet, displayedCategory, activeCategory, replaceRacks, rackLayout, rackMotionOff, rackReplay]);
+    replaceRacks(
+      displayedCategory === activeCategory ? undefined : () => setDisplayedCategory(activeCategory),
+    );
+  }, [
+    cabinet,
+    displayedCategory,
+    activeCategory,
+    replaceRacks,
+    rackLayout,
+    rackMotionOff,
+    rackReplay,
+  ]);
+  const quickViewDialog = (
+    <Dialog open={Boolean(detail)} onOpenChange={(open) => !open && closeDetail()}>
+      <LandingDialogContent
+        className={`max-w-3xl ${STOREFRONT_PORTAL_CLASS} lp-template-${context.templateId ?? "custom"}`}
+        style={landingThemeStyle(context.theme)}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const element = opener.current;
+          element?.removeAttribute("data-lp-detail-opener");
+          if (closeAction.current === "contact" && contact) focusDestination(contact.id, element);
+          else if (closeAction.current === "restore") {
+            if (element?.isConnected && !element.matches(":disabled")) element.focus();
+            else
+              (
+                searchInput.current ??
+                catalogRoot.current
+                  ?.closest(".lp-storefront")
+                  ?.querySelector<HTMLButtonElement>('[aria-label="Search market"]')
+              )?.focus();
+          }
+          opener.current = null;
+          closeAction.current = "restore";
+        }}
+      >
+        <DialogTitle data-lp-motion="heading" style={textStyles.heading}>
+          {current?.name ?? "Item unavailable"}
+        </DialogTitle>
+        <DialogDescription data-lp-motion="copy" style={textStyles.body}>
+          {current?.description || "Product details and available options."}
+        </DialogDescription>
+        {current ? (
+          <div className="lp-quick-view">
+            {current.mediaUrls[0] && (
+              <AssetImage media={mediaFromUrl(current.mediaUrls[0], current.name)} />
+            )}
+            <div data-lp-motion="copy">
+              {current.isAvailable &&
+              (!current.variants.length || current.variants.some((v) => v.isAvailable)) ? (
+                <CatalogDiscountPrice
+                  typography={textStyles}
+                  now={now}
+                  liveCountdown
+                  from={current.variants.length > 0 && !variant?.isAvailable}
+                  pricing={{
+                    ...(variant?.isAvailable
+                      ? variant
+                      : (current.variants
+                          .filter((v) => v.isAvailable)
+                          .sort(
+                            (a, b) =>
+                              effectivePrice(a, now, current.discount) -
+                              effectivePrice(b, now, current.discount),
+                          )[0] ?? current)),
+                    discount: current.discount,
+                  }}
+                />
+              ) : (
+                <p data-lp-motion="copy" style={textStyles.body}>
+                  Currently unavailable
+                </p>
+              )}
+              {current.variants.length > 0 && (
+                <fieldset>
+                  <legend style={textStyles.label}>Select an option</legend>
+                  {current.variants.map((v) => (
+                    <button
+                      style={textStyles.label}
+                      key={v.variantId}
+                      type="button"
+                      disabled={!current.isAvailable || !v.isAvailable}
+                      className="lp-option"
+                      aria-pressed={variantId === v.variantId}
+                      onClick={() => setVariantId(v.variantId)}
+                    >
+                      {v.name} — {v.isAvailable ? "Available" : "Unavailable"}
+                    </button>
+                  ))}
+                </fieldset>
+              )}
+              {enabled ? (
+                <>
+                  <label style={textStyles.label} className="lp-quantity">
+                    Quantity
+                    <input
+                      style={textStyles.label}
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={quantity}
+                      onChange={(e) => setQuantity(Number(e.target.value))}
+                    />
+                  </label>
+                  {context.cartPending && (
+                    <p data-lp-motion="copy" style={textStyles.body} role="status">
+                      Your order is being submitted. Please wait.
+                    </p>
+                  )}
+                  <button
+                    style={textStyles.label}
+                    type="button"
+                    className="lp-action"
+                    disabled={
+                      !current.isAvailable ||
+                      context.cartPending ||
+                      (current.variants.length > 0 && !variant?.isAvailable) ||
+                      !Number.isInteger(quantity) ||
+                      quantity < 1 ||
+                      quantity > 99
+                    }
+                    onClick={() => {
+                      const result = context.onAdd?.(current, variant, quantity, shop);
+                      if (!result) return;
+                      setNotice(addMessage(current, result));
+                      if (result.acceptedQuantity > 0) {
+                        closeAction.current = shop ? "cart" : "restore";
+                        closeDetail();
+                      }
+                    }}
+                  >
+                    {shop ? "Add and review cart" : "Add to cart"}
+                  </button>
+                </>
+              ) : (
+                contact && (
+                  <a
+                    style={textStyles.label}
+                    className="lp-action"
+                    href={`#${contact.id}`}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      closeAction.current = "contact";
+                      closeDetail();
+                    }}
+                  >
+                    Contact us
+                  </a>
+                )
+              )}
+            </div>
+          </div>
+        ) : (
+          <p data-lp-motion="copy" style={textStyles.body}>
+            This product is no longer available.
+          </p>
+        )}
+        <p data-lp-motion="copy" style={textStyles.body} role="status">
+          {notice}
+        </p>
+      </LandingDialogContent>
+    </Dialog>
+  );
+  if (overheadMarket) {
+    return (
+      <div ref={catalogRoot}>
+        <FarmMarketCatalog
+          block={block}
+          bound={bound}
+          now={now}
+          enabled={enabled}
+          showPurchaseAction={showPurchaseAction}
+          cartPending={context.cartPending}
+          theme={context.theme}
+          templateId={context.templateId}
+          inlineOrder={context.inlineOrder}
+          highlightKey={context.highlightKey}
+          notice={notice}
+          textStyles={textStyles}
+          isPrimaryMarket={!firstOverheadId || firstOverheadId === block.id}
+          registerDialog={context.registerDialog}
+          onAdd={add}
+          onOpenDetail={open}
+        />
+        {quickViewDialog}
+      </div>
+    );
+  }
   const cards = cabinet ? [] : shown.slice(0, limit).map(renderCard);
   return (
     <div
@@ -1139,149 +1586,7 @@ function Catalog({
           {context.inlineOrder}
         </aside>
       )}
-      <Dialog open={Boolean(detail)} onOpenChange={(open) => !open && closeDetail()}>
-        <LandingDialogContent
-          className={`max-w-3xl ${STOREFRONT_PORTAL_CLASS} lp-template-${context.templateId ?? "custom"}`}
-          style={landingThemeStyle(context.theme)}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const element = opener.current;
-            element?.removeAttribute("data-lp-detail-opener");
-            if (closeAction.current === "contact" && contact) focusDestination(contact.id, element);
-            else if (closeAction.current === "restore") {
-              if (element?.isConnected && !element.matches(":disabled")) element.focus();
-              else searchInput.current?.focus();
-            }
-            opener.current = null;
-            closeAction.current = "restore";
-          }}
-        >
-          <DialogTitle data-lp-motion="heading" style={textStyles.heading}>
-            {current?.name ?? "Item unavailable"}
-          </DialogTitle>
-          <DialogDescription data-lp-motion="copy" style={textStyles.body}>
-            {current?.description || "Product details and available options."}
-          </DialogDescription>
-          {current ? (
-            <div className="lp-quick-view">
-              {current.mediaUrls[0] && (
-                <AssetImage media={mediaFromUrl(current.mediaUrls[0], current.name)} />
-              )}
-              <div data-lp-motion="copy">
-                {current.isAvailable &&
-                (!current.variants.length || current.variants.some((v) => v.isAvailable)) ? (
-                  <CatalogDiscountPrice
-                    typography={textStyles}
-                    now={now}
-                    liveCountdown
-                    from={current.variants.length > 0 && !variant?.isAvailable}
-                    pricing={{
-                      ...(variant?.isAvailable
-                        ? variant
-                        : (current.variants
-                            .filter((v) => v.isAvailable)
-                            .sort(
-                              (a, b) =>
-                                effectivePrice(a, now, current.discount) -
-                                effectivePrice(b, now, current.discount),
-                            )[0] ?? current)),
-                      discount: current.discount,
-                    }}
-                  />
-                ) : (
-                  <p data-lp-motion="copy" style={textStyles.body}>
-                    Currently unavailable
-                  </p>
-                )}
-                {current.variants.length > 0 && (
-                  <fieldset>
-                    <legend style={textStyles.label}>Select an option</legend>
-                    {current.variants.map((v) => (
-                      <button
-                        style={textStyles.label}
-                        key={v.variantId}
-                        type="button"
-                        disabled={!current.isAvailable || !v.isAvailable}
-                        className="lp-option"
-                        aria-pressed={variantId === v.variantId}
-                        onClick={() => setVariantId(v.variantId)}
-                      >
-                        {v.name} — {v.isAvailable ? "Available" : "Unavailable"}
-                      </button>
-                    ))}
-                  </fieldset>
-                )}
-                {enabled ? (
-                  <>
-                    <label style={textStyles.label} className="lp-quantity">
-                      Quantity
-                      <input
-                        style={textStyles.label}
-                        type="number"
-                        min={1}
-                        max={99}
-                        value={quantity}
-                        onChange={(e) => setQuantity(Number(e.target.value))}
-                      />
-                    </label>
-                    {context.cartPending && (
-                      <p data-lp-motion="copy" style={textStyles.body} role="status">
-                        Your order is being submitted. Please wait.
-                      </p>
-                    )}
-                    <button
-                      style={textStyles.label}
-                      type="button"
-                      className="lp-action"
-                      disabled={
-                        !current.isAvailable ||
-                        context.cartPending ||
-                        (current.variants.length > 0 && !variant?.isAvailable) ||
-                        !Number.isInteger(quantity) ||
-                        quantity < 1 ||
-                        quantity > 99
-                      }
-                      onClick={() => {
-                        const result = context.onAdd?.(current, variant, quantity, shop);
-                        if (!result) return;
-                        setNotice(addMessage(current, result));
-                        if (result.acceptedQuantity > 0) {
-                          closeAction.current = shop ? "cart" : "restore";
-                          closeDetail();
-                        }
-                      }}
-                    >
-                      {shop ? "Add and review cart" : "Add to cart"}
-                    </button>
-                  </>
-                ) : (
-                  contact && (
-                    <a
-                      style={textStyles.label}
-                      className="lp-action"
-                      href={`#${contact.id}`}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        closeAction.current = "contact";
-                        closeDetail();
-                      }}
-                    >
-                      Contact us
-                    </a>
-                  )
-                )}
-              </div>
-            </div>
-          ) : (
-            <p data-lp-motion="copy" style={textStyles.body}>
-              This product is no longer available.
-            </p>
-          )}
-          <p data-lp-motion="copy" style={textStyles.body} role="status">
-            {notice}
-          </p>
-        </LandingDialogContent>
-      </Dialog>
+      {quickViewDialog}
     </div>
   );
 }
